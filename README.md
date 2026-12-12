@@ -1,23 +1,39 @@
 # RaspSMS Web Console (`rasp-sms-frontend`)
 
 [![Build & Test](https://img.shields.io/github/actions/workflow/status/antonatosn/rasp-sms-frontend/ci.yml?branch=main&label=build%20%26%20test&logo=githubactions&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/actions/workflows/ci.yml)
+[![Release Build](https://img.shields.io/github/actions/workflow/status/antonatosn/rasp-sms-frontend/release.yml?label=release%20build&logo=githubactions&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/actions/workflows/release.yml)
+[![Angular](https://img.shields.io/badge/Angular-22%20(zoneless)-DD0031?logo=angular&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/blob/main/package.json)
+[![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=nodedotjs&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend)
+[![SLSA Attested](https://img.shields.io/badge/SLSA-attested%20builds-brightgreen?logo=github&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/attestations)
+
 [![CodeQL](https://img.shields.io/github/actions/workflow/status/antonatosn/rasp-sms-frontend/codeql.yml?branch=main&label=CodeQL&logo=github&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/actions/workflows/codeql.yml)
-[![Security](https://img.shields.io/github/actions/workflow/status/antonatosn/rasp-sms-frontend/security.yml?branch=main&label=security&logo=githubactions&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/actions/workflows/security.yml)
+[![Security Scan](https://img.shields.io/github/actions/workflow/status/antonatosn/rasp-sms-frontend/security.yml?branch=main&label=security%20scan&logo=githubactions&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/actions/workflows/security.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/antonatosn/rasp-sms-frontend/badge)](https://scorecard.dev/viewer/?uri=github.com/antonatosn/rasp-sms-frontend)
 [![Coverage](https://img.shields.io/badge/coverage-%3E80%25%20enforced-brightgreen?logo=vitest&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/actions/workflows/ci.yml)
-![Angular](https://img.shields.io/badge/Angular-22-DD0031?logo=angular&logoColor=white)
+
+[![Latest Release](https://img.shields.io/github/v/release/antonatosn/rasp-sms-frontend?sort=semver&logo=github)](https://github.com/antonatosn/rasp-sms-frontend/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/antonatosn/rasp-sms-frontend/total?logo=github)](https://github.com/antonatosn/rasp-sms-frontend/releases)
+[![Stars](https://img.shields.io/github/stars/antonatosn/rasp-sms-frontend?logo=github)](https://github.com/antonatosn/rasp-sms-frontend/stargazers)
+[![Issues](https://img.shields.io/github/issues/antonatosn/rasp-sms-frontend?logo=github)](https://github.com/antonatosn/rasp-sms-frontend/issues)
+[![Last Commit](https://img.shields.io/github/last-commit/antonatosn/rasp-sms-frontend?logo=github)](https://github.com/antonatosn/rasp-sms-frontend/commits/main)
 [![License: MIT](https://img.shields.io/github/license/antonatosn/rasp-sms-frontend)](LICENSE)
 
-Standalone **Angular v22** (zoneless signals + PWA) Hardware-Empathy Web Console for the RaspSMS Multi-SIM SMS Gateway. Connects to the central FastAPI backend over REST (`/api/*`) and Server-Sent Events (`/api/events`).
+Standalone **Angular v22** (zoneless signals + installable PWA) Web Console for the open-source **RaspSMS** Multi-SIM SMS Gateway. Connects to [`rasp-sms-backend`](https://github.com/antonatosn/rasp-sms-backend) over REST (`/api/*`) and Server-Sent Events (`/api/events`).
 
-## Companion Repositories
+---
 
-| Repository | Role |
-|---|---|
-| [`rasp-sms-backend`](https://github.com/antonatosn/rasp-sms-backend) | Hardware-free FastAPI + PostgreSQL central server & REST/WS/SSE API |
-| **[`rasp-sms-frontend`](https://github.com/antonatosn/rasp-sms-frontend)** *(this repo)* | Angular v22 zoneless signals Web Console SPA |
-| [`rasp-sms-agent`](https://github.com/antonatosn/rasp-sms-agent) | Standalone Go serial/AT/PDU modem agent for Raspberry Pi & Linux edge hosts |
-| [`rasp-sms-esp32`](https://github.com/antonatosn/rasp-sms-esp32) | LILYGO TTGO T-Call ESP32 + SIM800L/C remote Wi-Fi relay firmware |
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["Browser / Installed PWA (Angular v22 Zoneless Signals)"]
+    Nginx["Nginx Static Host & Reverse Proxy"]
+    API["rasp-sms-backend (FastAPI REST & SSE)"]
+
+    Browser <-->|"Static Assets (/)"| Nginx
+    Browser -->|"REST Commands (Send SMS, USSD, AT, Agents, ESP32)"| API
+    API -->|"Live SSE Stream (/api/events) & Web Push (VAPID)"| Browser
+```
 
 ---
 
@@ -33,32 +49,56 @@ Standalone **Angular v22** (zoneless signals + PWA) Hardware-Empathy Web Console
 
 ---
 
-## Local Development
+## Quick Start
 
-Start the FastAPI backend on `http://127.0.0.1:8000`, then run:
+### Deploy a Prebuilt Release Bundle
+
+Download `rasp-sms-frontend_<tag>_dist.tar.gz` from **[GitHub Releases](https://github.com/antonatosn/rasp-sms-frontend/releases/latest)**, verify checksum & SLSA provenance, and extract into your Nginx web root (`/var/www/sms-app`):
+
+```bash
+sha256sum --ignore-missing -c SHA256SUMS.txt
+gh attestation verify rasp-sms-frontend_v1.0.0_dist.tar.gz -R antonatosn/rasp-sms-frontend
+sudo mkdir -p /var/www/sms-app
+sudo tar -xzf rasp-sms-frontend_v1.0.0_dist.tar.gz --strip-components=1 -C /var/www/sms-app
+```
+
+### Local Development
+
+Start [`rasp-sms-backend`](https://github.com/antonatosn/rasp-sms-backend) on `http://127.0.0.1:8000`, then run:
+
 ```bash
 npm ci
 npm start
 ```
+
 `npm start` launches `ng serve --proxy-config proxy.conf.json` on `http://localhost:4200` and proxies `/api/*` (including SSE & WebSockets) to `http://127.0.0.1:8000`.
+
+### Build, Test & Deploy from Source
+
+```bash
+npx tsc --noEmit          # Strict TypeScript check
+npm run test:coverage     # Vitest unit tests (>80% coverage gate)
+npm run build             # Production bundle (dist/frontend/browser/)
+sudo ./deploy/deploy-web.sh
+```
 
 ---
 
-## Build, Test & Deploy
+## Security
 
-```bash
-# Typecheck
-npx tsc --noEmit
+- Automated **CodeQL** (`javascript-typescript` + `actions`), **npm audit**, **Dependency Review**, **OpenSSF Scorecard**, **Dependabot**, and **Secret Scanning** run continuously.
+- See [SECURITY.md](SECURITY.md) for private vulnerability reporting and release attestation verification.
 
-# Unit tests with coverage (>80% gate)
-npm run test:coverage
+---
 
-# Production bundle (dist/frontend/browser/)
-npm run build
+## RaspSMS Ecosystem
 
-# Build & deploy static bundle to /var/www/sms-app (Nginx)
-sudo ./deploy/deploy-web.sh
-```
+| Repository | Description |
+|---|---|
+| [`rasp-sms-backend`](https://github.com/antonatosn/rasp-sms-backend) | Central FastAPI + PostgreSQL server managing agents, modems, inbox/outbox, and APIs |
+| **[`rasp-sms-frontend`](https://github.com/antonatosn/rasp-sms-frontend)** *(this repo)* | Angular v22 zoneless signals Web Console SPA |
+| [`rasp-sms-agent`](https://github.com/antonatosn/rasp-sms-agent) | Standalone Go 1.27 serial/AT/PDU modem agent for Raspberry Pi, Linux & Windows |
+| [`rasp-sms-esp32`](https://github.com/antonatosn/rasp-sms-esp32) | Firmware for LILYGO TTGO T-Call ESP32 + SIM800L/C remote Wi-Fi relay nodes |
 
 ---
 
