@@ -1,0 +1,59 @@
+# RaspSMS Web Console (`rasp-sms-frontend`)
+
+Standalone **Angular v22** (zoneless signals + PWA) Hardware-Empathy Web Console for the RaspSMS Multi-SIM SMS Gateway. Connects to the central FastAPI backend over REST (`/api/*`) and Server-Sent Events (`/api/events`).
+
+## Companion Repositories
+
+| Repository | Role |
+|---|---|
+| [`rasp-sms-backend`](https://github.com/antonatosn/rasp-sms-backend) | Hardware-free FastAPI + PostgreSQL central server & REST/WS/SSE API |
+| **[`rasp-sms-frontend`](https://github.com/antonatosn/rasp-sms-frontend)** *(this repo)* | Angular v22 zoneless signals Web Console SPA |
+| [`rasp-sms-agent`](https://github.com/antonatosn/rasp-sms-agent) | Standalone Go serial/AT/PDU modem agent for Raspberry Pi & Linux edge hosts |
+| [`rasp-sms-esp32`](https://github.com/antonatosn/rasp-sms-esp32) | LILYGO TTGO T-Call ESP32 + SIM800L/C remote Wi-Fi relay firmware |
+
+---
+
+## Features
+
+- **Conversations & Optimistic SMS Composer**: Real-time SSE updates, GSM-7 vs UCS-2 segment calculator with 1-click GSM-7 transliteration, quick carrier templates, bulk delete, and message PDU/SHA-256 inspector.
+- **Hardware-Empathy Telemetry & Console**: Live RSSI/dBm/CSQ bars, operator & registration state, SIM storage health (`AT+CPMS`), 1-click SIM flush / ATZ / hard reset, interactive USSD & raw AT console, and live serial stream.
+- **System Administration**:
+  - **Go Agents**: Generate/revoke enrollment tokens (`agt_enroll_*`), inspect registered hosts & exported modems (`IMSI`/`IMEI`/`MSISDN`), trigger USB rescans, discover SIM phone numbers, and rotate API keys.
+  - **ESP32 Nodes**: Provision LILYGO T-Call nodes (`config.h` generator), live NVS configuration, Wi-Fi scanner, network diagnostics, and OTA firmware updates.
+  - **Phone Profiles**: Create, rename, and attach/detach Go Agent modems or ESP32 nodes without losing SMS history.
+  - **Compliance Audit Logs & Web Push (VAPID)**: Filterable outbound delivery timeline + installable PWA push alerts.
+
+---
+
+## Local Development
+
+Start the FastAPI backend on `http://127.0.0.1:8000`, then run:
+```bash
+npm ci
+npm start
+```
+`npm start` launches `ng serve --proxy-config proxy.conf.json` on `http://localhost:4200` and proxies `/api/*` (including SSE & WebSockets) to `http://127.0.0.1:8000`.
+
+---
+
+## Build, Test & Deploy
+
+```bash
+# Typecheck
+npx tsc --noEmit
+
+# Unit tests with coverage (>80% gate)
+npm run test:coverage
+
+# Production bundle (dist/frontend/browser/)
+npm run build
+
+# Build & deploy static bundle to /var/www/sms-app (Nginx)
+sudo ./deploy/deploy-web.sh
+```
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
