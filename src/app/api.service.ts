@@ -137,6 +137,8 @@ export interface Esp32NodeInfo {
   hard_resets?: number;
   cell_resets?: number;
   last_wdt_event?: string;
+  locating?: boolean;
+  locate_remaining_sec?: number;
   last_seen_at: string | null;
   created_at: string | null;
 }

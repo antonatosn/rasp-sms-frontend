@@ -1448,6 +1448,35 @@ describe('App Component & SMS Telemetry Logic', () => {
       expect(app.profileFormDeviceType).toBe('agent');
       expect(app.profileFormAgentId).toBe('rpi-02');
       expect(app.profileFormModemKey).toBe('202051234567890');
+
+      // Locate / Blink LED command on ESP32 node (start & stop)
+      const espNode = { ...app.esp32Nodes()[0], online: true, locating: false };
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        locating: true,
+        report: 'Blinking onboard LED (GPIO 13) for 20s',
+      });
+      await app.locateEsp32Node(espNode);
+      expect(apiMock['sendEsp32NodeCommand']).toHaveBeenLastCalledWith(
+        espNode.node_id,
+        'locate_blink',
+        { duration_sec: 20 },
+        15
+      );
+      expect(app.toastMessage()).toContain('Blinking onboard LED');
+
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        locating: false,
+        report: 'Locate LED blink stopped.',
+      });
+      await app.locateEsp32Node({ ...espNode, locating: true });
+      expect(apiMock['sendEsp32NodeCommand']).toHaveBeenLastCalledWith(
+        espNode.node_id,
+        'locate_blink',
+        { duration_sec: 0 },
+        15
+      );
     });
   });
 });

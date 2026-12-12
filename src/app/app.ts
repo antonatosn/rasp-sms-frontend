@@ -1991,6 +1991,9 @@ function calcSmsParts(
                                     @if (node.phone_id) {
                                       <span class="tag mono mt-4">SIM {{ node.phone_id }}</span>
                                     }
+                                    @if (node.locating) {
+                                      <span class="tag tone-warn mt-4">Blinking LED</span>
+                                    }
                                   </td>
                                   <td class="sm">
                                     <div class="row gap-4 nowrap">
@@ -2046,6 +2049,17 @@ function calcSmsParts(
                                   </td>
                                   <td class="col-shrink">
                                     <div class="row-actions" (click)="$event.stopPropagation()">
+                                      <button
+                                        type="button"
+                                        class="btn btn-ghost btn-icon btn-sm"
+                                        [class.is-active]="node.locating"
+                                        [disabled]="systemBusy() || !node.online"
+                                        (click)="locateEsp32Node(node)"
+                                        [title]="node.locating ? 'Stop blinking onboard LED' : 'Blink onboard LED rapidly for 20s to physically locate this ESP32 board'"
+                                        aria-label="Locate ESP32 board by blinking LED"
+                                      >
+                                        <app-icon name="sun" [size]="14" />
+                                      </button>
                                       <button
                                         type="button"
                                         class="btn btn-ghost btn-icon btn-sm"
@@ -2967,6 +2981,17 @@ function calcSmsParts(
                         <button type="button" class="btn btn-sm" [disabled]="esp32CtrlBusy() || !ctrlNode.online" (click)="runEsp32Diag('flush_sim')">
                           <app-icon name="eraser" [size]="14" />
                           Flush SIM SMS
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-sm"
+                          [class.btn-primary]="ctrlNode.locating"
+                          [disabled]="esp32CtrlBusy() || !ctrlNode.online"
+                          (click)="locateEsp32Node(ctrlNode)"
+                          title="Blink onboard LED rapidly to physically locate this ESP32 board"
+                        >
+                          <app-icon name="sun" [size]="14" />
+                          {{ ctrlNode.locating ? 'Stop blink' : 'Locate (Blink)' }}
                         </button>
                         <button type="button" class="btn btn-sm" [disabled]="esp32CtrlBusy() || !ctrlNode.online" (click)="runEsp32Diag('pulse_pwkey')">
                           <app-icon name="zap" [size]="14" />
@@ -5897,6 +5922,34 @@ export class App implements OnInit, OnDestroy {
       );
     } catch (e: any) {
       this.esp32CtrlOutput.set(`USSD error: ${e?.error?.detail || e?.message || 'Timeout'}`);
+    } finally {
+      this.esp32CtrlBusy.set(false);
+    }
+  }
+
+  async locateEsp32Node(node: Esp32NodeInfo, durationSec?: number): Promise<void> {
+    if (!node.online) return;
+    const dur = durationSec !== undefined ? durationSec : node.locating ? 0 : 20;
+    this.esp32CtrlBusy.set(true);
+    try {
+      const res: any = await this.api.sendEsp32NodeCommand(
+        node.node_id,
+        'locate_blink',
+        { duration_sec: dur },
+        15
+      );
+      const msg =
+        res?.report ||
+        (dur > 0
+          ? `Blinking onboard LED on ${node.node_id} for ${dur}s`
+          : `Stopped LED blink on ${node.node_id}`);
+      if (this.activeEsp32NodeId() === node.node_id) {
+        this.esp32CtrlOutput.set(msg);
+      }
+      this.showToast(msg);
+      await this.loadEsp32Nodes();
+    } catch (e: any) {
+      this.showToast(`Locate failed for ${node.node_id}: ${e?.error?.detail || e?.message || 'Error'}`);
     } finally {
       this.esp32CtrlBusy.set(false);
     }
