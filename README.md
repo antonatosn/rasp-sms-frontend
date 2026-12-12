@@ -45,6 +45,7 @@ flowchart LR
   - **Go Agents**: Generate/revoke enrollment tokens (`agt_enroll_*`), inspect registered hosts & exported modems (`IMSI`/`IMEI`/`MSISDN`), trigger USB rescans, discover SIM phone numbers, and rotate API keys.
   - **ESP32 Nodes**: Provision LILYGO T-Call nodes (`config.h` generator), live NVS configuration, Wi-Fi scanner, network diagnostics, and OTA firmware updates.
   - **Phone Profiles**: Create, rename, and attach/detach Go Agent modems or ESP32 nodes without losing SMS history.
+  - **Notifications & Webhooks**: Configure and test HTTP Webhooks (Generic/Slack/Discord/Teams + HMAC signing), Email (SMTP, Gmail API OAuth2, Outlook / M365 Graph API), Telegram Bots, and Jira (Cloud & Server/DC) with event/SIM/keyword filters and a filterable delivery retry log.
   - **Compliance Audit Logs & Web Push (VAPID)**: Filterable outbound delivery timeline + installable PWA push alerts.
 
 ---

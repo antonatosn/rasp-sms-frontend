@@ -882,6 +882,197 @@ export class ApiService {
       )
     );
   }
+
+  getNotificationMeta(): Promise<NotificationMeta> {
+    return firstValueFrom(this.http.get<NotificationMeta>('/api/notifications/meta'));
+  }
+
+  listNotificationChannels(): Promise<NotificationChannel[]> {
+    return firstValueFrom(this.http.get<NotificationChannel[]>('/api/notifications/channels'));
+  }
+
+  createNotificationChannel(body: NotificationChannelWrite): Promise<NotificationChannel> {
+    return firstValueFrom(this.http.post<NotificationChannel>('/api/notifications/channels', body));
+  }
+
+  updateNotificationChannel(
+    id: number,
+    body: Partial<NotificationChannelWrite> & { clear_secrets?: string[] }
+  ): Promise<NotificationChannel> {
+    return firstValueFrom(
+      this.http.patch<NotificationChannel>(
+        `/api/notifications/channels/${encodeURIComponent(String(id))}`,
+        body
+      )
+    );
+  }
+
+  deleteNotificationChannel(id: number): Promise<{ ok: boolean; id: number }> {
+    return firstValueFrom(
+      this.http.delete<{ ok: boolean; id: number }>(
+        `/api/notifications/channels/${encodeURIComponent(String(id))}`
+      )
+    );
+  }
+
+  testNotificationChannel(
+    id: number,
+    body?: { event_type?: string; phone_id?: string | null; text?: string | null }
+  ): Promise<NotificationTestResult> {
+    return firstValueFrom(
+      this.http.post<NotificationTestResult>(
+        `/api/notifications/channels/${encodeURIComponent(String(id))}/test`,
+        body || {}
+      )
+    );
+  }
+
+  startNotificationOAuth(id: number, redirectUri?: string): Promise<NotificationOAuthStart> {
+    return firstValueFrom(
+      this.http.post<NotificationOAuthStart>(
+        `/api/notifications/channels/${encodeURIComponent(String(id))}/oauth/start`,
+        redirectUri ? { redirect_uri: redirectUri } : {}
+      )
+    );
+  }
+
+  listNotificationDeliveries(filters?: {
+    channel_id?: number | null;
+    status?: string;
+    event_type?: string;
+    phone_id?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<NotificationDeliveryPage> {
+    const params: Record<string, string> = {};
+    if (filters?.channel_id) params['channel_id'] = String(filters.channel_id);
+    if (filters?.status) params['status'] = filters.status;
+    if (filters?.event_type) params['event_type'] = filters.event_type;
+    if (filters?.phone_id) params['phone_id'] = filters.phone_id;
+    if (filters?.limit) params['limit'] = String(filters.limit);
+    if (filters?.offset) params['offset'] = String(filters.offset);
+    return firstValueFrom(
+      this.http.get<NotificationDeliveryPage>('/api/notifications/deliveries', { params })
+    );
+  }
+
+  retryNotificationDelivery(id: number): Promise<NotificationTestResult> {
+    return firstValueFrom(
+      this.http.post<NotificationTestResult>(
+        `/api/notifications/deliveries/${encodeURIComponent(String(id))}/retry`,
+        {}
+      )
+    );
+  }
+
+  purgeNotificationDeliveries(
+    olderThanDays = 30
+  ): Promise<{ ok: boolean; deleted: number; older_than_days: number }> {
+    return firstValueFrom(
+      this.http.delete<{ ok: boolean; deleted: number; older_than_days: number }>(
+        '/api/notifications/deliveries',
+        { params: { older_than_days: String(olderThanDays) } }
+      )
+    );
+  }
+}
+
+export type NotificationChannelType =
+  | 'webhook'
+  | 'email_smtp'
+  | 'email_gmail'
+  | 'email_outlook'
+  | 'telegram'
+  | 'jira';
+
+export type WebhookPreset = 'generic' | 'slack' | 'discord' | 'teams';
+
+export interface NotificationEventOption {
+  id: string;
+  group: string;
+  label: string;
+}
+
+export interface NotificationMeta {
+  channel_types: NotificationChannelType[];
+  webhook_presets: WebhookPreset[];
+  events: NotificationEventOption[];
+  template_variables: { name: string; description: string }[];
+  secret_fields: Record<string, string[]>;
+}
+
+export interface NotificationChannel {
+  id: number;
+  name: string;
+  channel_type: NotificationChannelType;
+  enabled: boolean;
+  is_default_email: boolean;
+  events: string[];
+  sim_filter: string[];
+  sender_filter: string;
+  keyword_filter: string;
+  config: Record<string, any>;
+  secret_fields_set: string[];
+  secret_hints: Record<string, string>;
+  secret_error?: string | null;
+  oauth_connected: boolean;
+  last_status: string;
+  last_error?: string | null;
+  last_sent_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface NotificationChannelWrite {
+  name: string;
+  channel_type: NotificationChannelType;
+  enabled: boolean;
+  is_default_email: boolean;
+  events: string[];
+  sim_filter: string[];
+  sender_filter: string;
+  keyword_filter: string;
+  config: Record<string, any>;
+  secrets?: Record<string, any>;
+}
+
+export interface NotificationTestResult {
+  ok: boolean;
+  delivery_id: number;
+  http_status?: number | null;
+  response_snippet?: string | null;
+  error_message?: string | null;
+}
+
+export interface NotificationOAuthStart {
+  provider: 'gmail' | 'outlook';
+  authorize_url: string;
+  redirect_uri: string;
+}
+
+export interface NotificationDelivery {
+  id: number;
+  channel_id: number;
+  channel_name: string;
+  channel_type: NotificationChannelType;
+  event_type: string;
+  phone_id?: string | null;
+  status: 'pending' | 'retrying' | 'sent' | 'failed';
+  attempts: number;
+  max_attempts: number;
+  http_status?: number | null;
+  error_message?: string | null;
+  response_snippet?: string | null;
+  next_retry_at?: string | null;
+  created_at?: string | null;
+  sent_at?: string | null;
+}
+
+export interface NotificationDeliveryPage {
+  total: number;
+  limit: number;
+  offset: number;
+  items: NotificationDelivery[];
 }
 
 export interface SmsTemplate {

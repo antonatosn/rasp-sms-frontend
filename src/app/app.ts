@@ -1,5 +1,6 @@
 import { Component, OnInit, OnDestroy, computed, inject, signal } from '@angular/core';
 import { Icon } from './icon';
+import { NotificationsPanel } from './notifications-panel';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -162,7 +163,7 @@ function calcSmsParts(
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, Icon],
+  imports: [CommonModule, FormsModule, Icon, NotificationsPanel],
   host: { '(document:keydown)': 'onGlobalKeydown($event)' },
   template: `
     @if (toastMessage()) {
@@ -260,6 +261,10 @@ function calcSmsParts(
               <span class="nav-meta">{{ sims().length }}</span>
             </button>
             @if (user()!.role === 'admin') {
+              <button type="button" class="nav-item" [class.active]="activeTab() === 'notifications'" (click)="switchTabFromMenu('notifications')">
+                <app-icon name="bell" />
+                <span>Notifications</span>
+              </button>
               <button type="button" class="nav-item" [class.active]="activeTab() === 'system'" (click)="switchTabFromMenu('system')">
                 <app-icon name="server" />
                 <span>System</span>
@@ -1746,6 +1751,19 @@ function calcSmsParts(
                 </aside>
               }
             </div>
+          }
+
+          <!-- ============================== NOTIFICATIONS & WEBHOOKS (Admin) ============================== -->
+          @if (activeTab() === 'notifications' && user()!.role === 'admin') {
+            @defer {
+              <app-notifications-panel
+                [sims]="sims()"
+                (openMenu)="menuOpen.set(true)"
+                (toast)="showToast($event)"
+              />
+            } @placeholder {
+              <div class="page-body"><div class="empty">Loading notifications...</div></div>
+            }
           }
 
           <!-- ============================== SETTINGS (Device Preferences) ============================== -->
@@ -3494,7 +3512,7 @@ export class App implements OnInit, OnDestroy {
   readonly user = signal<UserInfo | null>(null);
   readonly sims = signal<SimInfo[]>([]);
   readonly selectedSimId = signal<string>('');
-  readonly activeTab = signal<'messages' | 'compliance' | 'profiles' | 'settings' | 'system' | 'users'>('messages');
+  readonly activeTab = signal<'messages' | 'compliance' | 'profiles' | 'notifications' | 'settings' | 'system' | 'users'>('messages');
   readonly systemTab = signal<'agents' | 'esp32' | 'logs'>('agents');
   readonly showProvisionEsp32 = signal<boolean>(false);
   readonly showCreateAgentToken = signal<boolean>(false);
@@ -4054,7 +4072,7 @@ export class App implements OnInit, OnDestroy {
     }
   }
 
-  async switchTabFromMenu(tab: 'messages' | 'compliance' | 'profiles' | 'settings' | 'system' | 'users'): Promise<void> {
+  async switchTabFromMenu(tab: 'messages' | 'compliance' | 'profiles' | 'notifications' | 'settings' | 'system' | 'users'): Promise<void> {
     this.menuOpen.set(false);
     await this.switchTab(tab);
   }
@@ -4741,12 +4759,14 @@ export class App implements OnInit, OnDestroy {
     }
   }
 
-  async switchTab(tab: 'messages' | 'compliance' | 'profiles' | 'settings' | 'system' | 'users'): Promise<void> {
+  async switchTab(tab: 'messages' | 'compliance' | 'profiles' | 'notifications' | 'settings' | 'system' | 'users'): Promise<void> {
     this.activeTab.set(tab);
     if (tab === 'compliance') {
       await this.loadCompliance();
     } else if (tab === 'profiles') {
       await this.refreshProfilesView();
+    } else if (tab === 'notifications') {
+      await this.loadSims();
     } else if (tab === 'settings') {
       await this.loadSims();
     } else if (tab === 'system') {

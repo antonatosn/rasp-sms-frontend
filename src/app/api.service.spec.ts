@@ -394,4 +394,57 @@ describe('ApiService & appConfig', () => {
       new_phone_id: '306989999999',
     });
   });
+
+  it('calls notification channel, OAuth2, and delivery endpoints', async () => {
+    await service.getNotificationMeta();
+    expect(httpMock.get).toHaveBeenCalledWith('/api/notifications/meta');
+
+    await service.listNotificationChannels();
+    expect(httpMock.get).toHaveBeenCalledWith('/api/notifications/channels');
+
+    await service.createNotificationChannel({
+      name: 'Ops Hook',
+      channel_type: 'webhook',
+      enabled: true,
+      is_default_email: false,
+      events: ['sms.received'],
+      sim_filter: [],
+      sender_filter: '',
+      keyword_filter: '',
+      config: { url: 'https://example.com/hook' },
+    });
+    expect(httpMock.post).toHaveBeenCalledWith('/api/notifications/channels', expect.objectContaining({ name: 'Ops Hook' }));
+
+    await service.updateNotificationChannel(5, { enabled: false });
+    expect(httpMock.patch).toHaveBeenCalledWith('/api/notifications/channels/5', { enabled: false });
+
+    await service.deleteNotificationChannel(5);
+    expect(httpMock.delete).toHaveBeenCalledWith('/api/notifications/channels/5');
+
+    await service.testNotificationChannel(5, { event_type: 'sms.received' });
+    expect(httpMock.post).toHaveBeenCalledWith('/api/notifications/channels/5/test', { event_type: 'sms.received' });
+
+    await service.startNotificationOAuth(5, 'https://app/cb');
+    expect(httpMock.post).toHaveBeenCalledWith('/api/notifications/channels/5/oauth/start', { redirect_uri: 'https://app/cb' });
+
+    await service.listNotificationDeliveries({ channel_id: 5, status: 'failed', event_type: 'sms.received', phone_id: '1001', limit: 20, offset: 10 });
+    expect(httpMock.get).toHaveBeenCalledWith('/api/notifications/deliveries', {
+      params: {
+        channel_id: '5',
+        status: 'failed',
+        event_type: 'sms.received',
+        phone_id: '1001',
+        limit: '20',
+        offset: '10',
+      },
+    });
+
+    await service.retryNotificationDelivery(99);
+    expect(httpMock.post).toHaveBeenCalledWith('/api/notifications/deliveries/99/retry', {});
+
+    await service.purgeNotificationDeliveries(14);
+    expect(httpMock.delete).toHaveBeenCalledWith('/api/notifications/deliveries', {
+      params: { older_than_days: '14' },
+    });
+  });
 });
