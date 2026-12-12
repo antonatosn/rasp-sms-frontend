@@ -17,11 +17,11 @@ WEB_DIR="${WEB_DIR:-/var/www/sms-app}"
 APP_STATIC_DIR="${APP_STATIC_DIR:-/opt/sms-app/static}"
 
 cd "${REPO_ROOT}"
-if [[ -f package-lock.json ]]; then
-  npm ci --no-audit --no-fund
-else
-  npm install --no-audit --no-fund
+if [[ ! -f package-lock.json ]]; then
+  echo "[ERROR] package-lock.json is required for reproducible builds." >&2
+  exit 1
 fi
+npm ci --no-audit --no-fund
 npm run build
 
 mkdir -p "${WEB_DIR}"
