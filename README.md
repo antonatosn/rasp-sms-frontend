@@ -1,5 +1,13 @@
 # RaspSMS Web Console (`rasp-sms-frontend`)
 
+[![Build & Test](https://img.shields.io/github/actions/workflow/status/antonatosn/rasp-sms-frontend/ci.yml?branch=main&label=build%20%26%20test&logo=githubactions&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/actions/workflows/ci.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/antonatosn/rasp-sms-frontend/codeql.yml?branch=main&label=CodeQL&logo=github&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/actions/workflows/codeql.yml)
+[![Security](https://img.shields.io/github/actions/workflow/status/antonatosn/rasp-sms-frontend/security.yml?branch=main&label=security&logo=githubactions&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/actions/workflows/security.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/antonatosn/rasp-sms-frontend/badge)](https://scorecard.dev/viewer/?uri=github.com/antonatosn/rasp-sms-frontend)
+[![Coverage](https://img.shields.io/badge/coverage-%3E80%25%20enforced-brightgreen?logo=vitest&logoColor=white)](https://github.com/antonatosn/rasp-sms-frontend/actions/workflows/ci.yml)
+![Angular](https://img.shields.io/badge/Angular-22-DD0031?logo=angular&logoColor=white)
+[![License: MIT](https://img.shields.io/github/license/antonatosn/rasp-sms-frontend)](LICENSE)
+
 Standalone **Angular v22** (zoneless signals + PWA) Hardware-Empathy Web Console for the RaspSMS Multi-SIM SMS Gateway. Connects to the central FastAPI backend over REST (`/api/*`) and Server-Sent Events (`/api/events`).
 
 ## Companion Repositories
