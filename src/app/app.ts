@@ -273,6 +273,18 @@ function calcSmsParts(
                 <app-icon name="users" />
                 <span>Users</span>
               </button>
+              <a
+                class="nav-item"
+                href="/flasher/"
+                target="_blank"
+                rel="noopener"
+                (click)="menuOpen.set(false)"
+                title="Flash ESP32 over Chrome USB WebSerial or download firmware"
+              >
+                <app-icon name="cpu" />
+                <span>USB Flasher</span>
+                <span class="nav-meta"><app-icon name="arrow-up-right" [size]="12" /></span>
+              </a>
             }
             <button type="button" class="nav-item" [class.active]="activeTab() === 'settings'" (click)="switchTabFromMenu('settings')">
               <app-icon name="settings" />
@@ -1911,6 +1923,16 @@ function calcSmsParts(
                     <app-icon name="refresh" [size]="14" />
                   </button>
                 } @else if (systemTab() === 'esp32') {
+                  <a
+                    class="btn btn-sm"
+                    href="/flasher/"
+                    target="_blank"
+                    rel="noopener"
+                    title="Flash ESP32 over Chrome USB WebSerial or download firmware"
+                  >
+                    <app-icon name="cpu" [size]="14" />
+                    <span class="hide-mobile">USB Flasher</span>
+                  </a>
                   <button
                     type="button"
                     class="btn btn-sm btn-primary"
@@ -3059,7 +3081,19 @@ function calcSmsParts(
 
                     <!-- OTA -->
                     <div class="drawer-section">
-                      <div class="section-label"><span>OTA firmware update</span></div>
+                      <div class="section-label">
+                        <span>OTA firmware update</span>
+                        <a
+                          class="btn btn-ghost btn-sm"
+                          href="/flasher/"
+                          target="_blank"
+                          rel="noopener"
+                          title="Open Chrome USB WebSerial Flasher & Firmware Hub"
+                        >
+                          <app-icon name="cpu" [size]="13" />
+                          USB Flasher
+                        </a>
+                      </div>
                       <div class="row wrap gap-6">
                         <input class="grow" type="file" accept=".bin" (change)="onEsp32OtaFileSelected($event)" />
                         <button
@@ -3076,7 +3110,7 @@ function calcSmsParts(
                         <input
                           class="input mono"
                           [(ngModel)]="esp32OtaUrl"
-                          placeholder="https://.../lilygo_tcall_relay.ino.bin"
+                          placeholder="https://.../firmware/lilygo_tcall_relay.bin"
                         />
                         <button
                           type="button"
@@ -3623,7 +3657,7 @@ export class App implements OnInit, OnDestroy {
   esp32AtInput = 'ATI';
   esp32UssdInput = '';
   esp32NetTarget = typeof window !== 'undefined' ? window.location.hostname : '1.1.1.1';
-  esp32OtaUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://sms.example.com'}/lilygo_tcall_relay.bin`;
+  esp32OtaUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://sms.example.com'}/firmware/lilygo_tcall_relay.bin`;
   esp32OtaFile: File | null = null;
   esp32Cfg: {
     wifi_ssid: string;

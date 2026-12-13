@@ -399,6 +399,7 @@ input[type='radio'] {
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
   user-select: none;
   transition: background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease;
@@ -1196,6 +1197,7 @@ input[type='file']::file-selector-button {
   color: var(--fg-muted);
   font-size: 12.5px;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 .nav-item:hover {
