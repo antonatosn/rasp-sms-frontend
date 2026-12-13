@@ -273,18 +273,6 @@ function calcSmsParts(
                 <app-icon name="users" />
                 <span>Users</span>
               </button>
-              <a
-                class="nav-item"
-                href="/flasher/"
-                target="_blank"
-                rel="noopener"
-                (click)="menuOpen.set(false)"
-                title="Flash ESP32 over Chrome USB WebSerial or download firmware"
-              >
-                <app-icon name="cpu" />
-                <span>USB Flasher</span>
-                <span class="nav-meta"><app-icon name="arrow-up-right" [size]="12" /></span>
-              </a>
             }
             <button type="button" class="nav-item" [class.active]="activeTab() === 'settings'" (click)="switchTabFromMenu('settings')">
               <app-icon name="settings" />
