@@ -4706,8 +4706,14 @@ export class App implements OnInit, OnDestroy {
     this.connectSse();
     if (this.simTelemetryTimer) clearInterval(this.simTelemetryTimer);
     this.simTelemetryTimer = setInterval(() => {
-      if (this.user()) {
-        void this.loadSims();
+      if (!this.user()) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void this.loadSims();
+      if (this.user()?.role === 'admin' && (this.activeTab() === 'system' || this.activeTab() === 'profiles')) {
+        void this.loadEsp32Nodes();
+        if (this.activeTab() === 'system' && this.systemTab() === 'agents') {
+          void this.loadAgents();
+        }
       }
     }, 6000);
   }
