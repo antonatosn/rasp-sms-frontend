@@ -5821,23 +5821,31 @@ export class App implements OnInit, OnDestroy {
     };
   }
 
+  private unwrapEsp32Result(res: any): Record<string, any> {
+    if (res && typeof res === 'object' && res.result && typeof res.result === 'object') {
+      return res.result;
+    }
+    return res && typeof res === 'object' ? res : {};
+  }
+
   async refreshEsp32RemoteConfig(): Promise<void> {
     const node = this.activeEsp32Node();
     if (!node) return;
     this.esp32CtrlBusy.set(true);
     try {
       const res: any = await this.api.sendEsp32NodeCommand(node.node_id, 'get_config', {}, 25);
+      const data = this.unwrapEsp32Result(res);
       await this.loadEsp32Nodes();
       const updated = this.activeEsp32Node() || node;
-      this.populateEsp32CfgFromNode(updated, res);
+      this.populateEsp32CfgFromNode(updated, data);
       this.esp32CtrlOutput.set(
         `[Live NVS Config & Telemetry Loaded from ${node.node_id}]\n` +
-          `FW: ${res?.firmware_version || updated.firmware_version} | Board: v${res?.board_rev === 14 ? '1.4 (AXP192)' : '1.3 (IP5306)'}\n` +
-          `Wi-Fi: ${res?.wifi_ssid || updated.wifi_ssid} (${res?.wifi_rssi ?? updated.wifi_rssi} dBm) | IP: ${res?.local_ip || updated.local_ip} | GW: ${res?.gateway_ip || updated.gateway_ip}\n` +
-          `Active DNS: ${res?.dns1 || updated.dns1 || '—'}, ${res?.dns2 || updated.dns2 || '—'}\n` +
-          `NTP: ${res?.ntp_synced ? 'SYNCED' : 'UNSYNCED'} (${res?.time_local || '—'}) [${res?.ntp_server_1 || '—'}, ${res?.ntp_server_2 || '—'}]\n` +
-          `SIM800: ${res?.modem_ready ? 'UART READY' : 'NO RESPONSE'} | CPIN=${res?.cpin || '—'} | Carrier=${res?.net_name || '—'} (${res?.signal ?? 0}% / ${res?.signal_dbm ?? '—'} dBm)\n` +
-          `TLS Mode: ${res?.tls_insecure ? 'INSECURE (skip verify)' : 'VERIFIED'} | Custom CA: ${res?.has_custom_ca ? 'YES' : 'NO'}`
+          `FW: ${data['firmware_version'] || updated.firmware_version} | Board: v${data['board_rev'] === 14 ? '1.4 (AXP192)' : '1.3 (IP5306)'}\n` +
+          `Wi-Fi: ${data['wifi_ssid'] || updated.wifi_ssid} (${data['wifi_rssi'] ?? updated.wifi_rssi} dBm) | IP: ${data['local_ip'] || updated.local_ip} | GW: ${data['gateway_ip'] || updated.gateway_ip}\n` +
+          `Active DNS: ${data['dns1'] || updated.dns1 || '—'}, ${data['dns2'] || updated.dns2 || '—'}\n` +
+          `NTP: ${data['ntp_synced'] ? 'SYNCED' : 'UNSYNCED'} (${data['time_local'] || '—'}) [${data['ntp_server_1'] || '—'}, ${data['ntp_server_2'] || '—'}]\n` +
+          `SIM800: ${data['modem_ready'] ? 'UART READY' : 'NO RESPONSE'} | CPIN=${data['cpin'] || '—'} | Carrier=${data['net_name'] || '—'} (${data['signal'] ?? 0}% / ${data['signal_dbm'] ?? '—'} dBm)\n` +
+          `TLS Mode: ${data['tls_insecure'] ? 'INSECURE (skip verify)' : 'VERIFIED'} | Custom CA: ${data['has_custom_ca'] ? 'YES' : 'NO'}`
       );
     } catch (e: any) {
       this.esp32CtrlOutput.set(`Error loading live ESP32 config: ${e?.error?.detail || e?.message || 'Timeout'}`);
@@ -5853,7 +5861,8 @@ export class App implements OnInit, OnDestroy {
     this.esp32CtrlOutput.set(`Scanning nearby 2.4GHz Wi-Fi networks on ${node.node_id}...`);
     try {
       const res: any = await this.api.sendEsp32NodeCommand(node.node_id, 'wifi_scan', {}, 25);
-      const nets = Array.isArray(res?.networks) ? res.networks : [];
+      const data = this.unwrapEsp32Result(res);
+      const nets = Array.isArray(data['networks']) ? data['networks'] : [];
       this.esp32ScannedNetworks.set(nets);
       this.esp32CtrlOutput.set(
         nets.length > 0
@@ -5899,13 +5908,14 @@ export class App implements OnInit, OnDestroy {
         payload['api_key'] = this.esp32Cfg.api_key.trim();
       }
       const res: any = await this.api.sendEsp32NodeCommand(node.node_id, 'set_config', payload, 30);
+      const data = this.unwrapEsp32Result(res);
       this.esp32Cfg.wifi_pass = '';
       this.esp32Cfg.api_key = '';
       await this.loadEsp32Nodes();
       this.esp32CtrlOutput.set(
         `OK  Configuration saved to ESP32 NVS on ${node.node_id}\n` +
-          `Active IP: ${res?.local_ip || '—'} | DNS1: ${res?.dns1 || '—'} | DNS2: ${res?.dns2 || '—'}\n` +
-          `NTP Synced: ${res?.ntp_synced ? 'YES' : 'NO'} (${res?.time_local || '—'})`
+          `Active IP: ${data['local_ip'] || '—'} | DNS1: ${data['dns1'] || '—'} | DNS2: ${data['dns2'] || '—'}\n` +
+          `NTP Synced: ${data['ntp_synced'] ? 'YES' : 'NO'} (${data['time_local'] || '—'})`
       );
       this.showToast(`Saved & applied NVS settings on ${node.node_id}`);
     } catch (e: any) {
@@ -5928,8 +5938,10 @@ export class App implements OnInit, OnDestroy {
         { command: cmd, timeout_ms: 9000 },
         25
       );
-      const out = res?.response || res?.report || res?.error || JSON.stringify(res, null, 2);
-      this.esp32CtrlOutput.set(`$ ${cmd}\n${out}\n\n[Result: ${res?.ok ? 'OK' : 'ERROR'}]`);
+      const data = this.unwrapEsp32Result(res);
+      const out = data['response'] || data['report'] || data['error'] || JSON.stringify(data, null, 2);
+      const isOk = data['ok'] ?? res?.ok;
+      this.esp32CtrlOutput.set(`$ ${cmd}\n${out}\n\n[Result: ${isOk ? 'OK' : 'ERROR'}]`);
     } catch (e: any) {
       this.esp32CtrlOutput.set(`AT command error: ${e?.error?.detail || e?.message || 'Timeout'}`);
     } finally {
@@ -5945,8 +5957,9 @@ export class App implements OnInit, OnDestroy {
     this.esp32CtrlOutput.set(`>>> Dialing USSD ${code} on ${node.node_id} ...`);
     try {
       const res: any = await this.api.sendEsp32NodeCommand(node.node_id, 'ussd', { code }, 30);
+      const data = this.unwrapEsp32Result(res);
       this.esp32CtrlOutput.set(
-        `USSD ${code}:\n${res?.reply || res?.response || res?.error || JSON.stringify(res, null, 2)}`
+        `USSD ${code}:\n${data['reply'] || data['response'] || data['error'] || JSON.stringify(data, null, 2)}`
       );
     } catch (e: any) {
       this.esp32CtrlOutput.set(`USSD error: ${e?.error?.detail || e?.message || 'Timeout'}`);
@@ -5966,15 +5979,16 @@ export class App implements OnInit, OnDestroy {
         { duration_sec: dur },
         15
       );
+      const data = this.unwrapEsp32Result(res);
       const msg =
-        res?.report ||
+        data['report'] ||
         (dur > 0
           ? `Blinking onboard LED on ${node.node_id} for ${dur}s`
           : `Stopped LED blink on ${node.node_id}`);
       if (this.activeEsp32NodeId() === node.node_id) {
-        this.esp32CtrlOutput.set(msg);
+        this.esp32CtrlOutput.set(String(msg));
       }
-      this.showToast(msg);
+      this.showToast(String(msg));
       await this.loadEsp32Nodes();
     } catch (e: any) {
       this.showToast(`Locate failed for ${node.node_id}: ${e?.error?.detail || e?.message || 'Error'}`);
@@ -5986,21 +6000,42 @@ export class App implements OnInit, OnDestroy {
   async runEsp32Diag(action: string): Promise<void> {
     const node = this.activeEsp32Node();
     if (!node) return;
+    const topLevelActions = new Set(['hard_reset', 'reset_modem', 'reinit', 'reboot_esp32', 'flush_sim']);
+    const isTopLevel = topLevelActions.has(action);
     this.esp32CtrlBusy.set(true);
-    this.esp32CtrlOutput.set(`Running '${action}' on ${node.node_id} (target=${this.esp32NetTarget || 'default'})...`);
+    this.esp32CtrlOutput.set(
+      isTopLevel
+        ? `Sending '${action}' to ${node.node_id}...`
+        : `Running '${action}' on ${node.node_id} (target=${this.esp32NetTarget || 'default'})...`
+    );
     try {
-      const res: any = await this.api.sendEsp32NodeCommand(
-        node.node_id,
-        'diag',
-        { action, target: this.esp32NetTarget.trim() },
-        65
-      );
-      const report = res?.report || res?.response || res?.detail || JSON.stringify(res, null, 2);
+      const res: any = isTopLevel
+        ? await this.api.sendEsp32NodeCommand(node.node_id, action, {}, 65)
+        : await this.api.sendEsp32NodeCommand(
+            node.node_id,
+            'diag',
+            { action, target: this.esp32NetTarget.trim() },
+            65
+          );
+      const data = this.unwrapEsp32Result(res);
+      let report: string;
+      if (data['report']) {
+        report = String(data['report']);
+      } else if (action === 'flush_sim') {
+        report = `Flushed SIM SMS storage on ${node.node_id}. Deleted: ${data['deleted'] ?? 0} | Used slots: ${data['sim_used'] ?? 0}/${data['sim_size'] ?? 0}`;
+      } else if (action === 'hard_reset' || action === 'reset_modem' || action === 'reinit') {
+        report = `SIM800 hardware reset completed on ${node.node_id}. Modem Ready: ${data['ok'] ? 'YES' : 'NO'}`;
+      } else if (action === 'reboot_esp32') {
+        report = `Reboot acknowledged by ${node.node_id}. ESP32 is restarting and will reconnect shortly.`;
+        this.showToast(`Rebooting ${node.node_id}...`);
+      } else {
+        report = String(data['response'] || data['error'] || res?.detail || JSON.stringify(data, null, 2));
+      }
       this.esp32CtrlOutput.set(report);
       await this.loadEsp32Nodes();
       await this.loadSims();
     } catch (e: any) {
-      this.esp32CtrlOutput.set(`Diagnostic '${action}' failed: ${e?.error?.detail || e?.message || 'Timeout'}`);
+      this.esp32CtrlOutput.set(`Command '${action}' failed: ${e?.error?.detail || e?.message || 'Timeout'}`);
     } finally {
       this.esp32CtrlBusy.set(false);
     }

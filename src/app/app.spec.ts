@@ -1477,6 +1477,90 @@ describe('App Component & SMS Telemetry Logic', () => {
         { duration_sec: 0 },
         15
       );
+
+      // Top-level ESP32 commands (hard_reset, reboot_esp32, flush_sim) must NOT be wrapped inside 'diag'
+      app.activeEsp32NodeId.set(espNode.node_id);
+
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        node_id: espNode.node_id,
+        command: 'hard_reset',
+        result: { type: 'cmd_result', ok: true },
+      });
+      await app.runEsp32Diag('hard_reset');
+      expect(apiMock['sendEsp32NodeCommand']).toHaveBeenLastCalledWith(
+        espNode.node_id,
+        'hard_reset',
+        {},
+        65
+      );
+      expect(app.esp32CtrlOutput()).toContain('Modem Ready: YES');
+
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        node_id: espNode.node_id,
+        command: 'flush_sim',
+        result: { type: 'cmd_result', ok: true, deleted: 3, sim_used: 0, sim_size: 35 },
+      });
+      await app.runEsp32Diag('flush_sim');
+      expect(apiMock['sendEsp32NodeCommand']).toHaveBeenLastCalledWith(
+        espNode.node_id,
+        'flush_sim',
+        {},
+        65
+      );
+      expect(app.esp32CtrlOutput()).toContain('Deleted: 3');
+
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        node_id: espNode.node_id,
+        command: 'reboot_esp32',
+        result: { type: 'cmd_result', ok: true },
+      });
+      await app.runEsp32Diag('reboot_esp32');
+      expect(apiMock['sendEsp32NodeCommand']).toHaveBeenLastCalledWith(
+        espNode.node_id,
+        'reboot_esp32',
+        {},
+        65
+      );
+      expect(app.esp32CtrlOutput()).toContain('Reboot acknowledged');
+
+      // Standard diag & Wi-Fi scan / AT unwrap backend { ok, result: {...} } envelope
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        node_id: espNode.node_id,
+        command: 'diag',
+        result: { type: 'cmd_result', ok: true, action: 'full_diag', report: '=== FULL DIAG ===' },
+      });
+      await app.runEsp32Diag('full_diag');
+      expect(apiMock['sendEsp32NodeCommand']).toHaveBeenLastCalledWith(
+        espNode.node_id,
+        'diag',
+        { action: 'full_diag', target: app.esp32NetTarget.trim() },
+        65
+      );
+      expect(app.esp32CtrlOutput()).toBe('=== FULL DIAG ===');
+
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        node_id: espNode.node_id,
+        command: 'wifi_scan',
+        result: { type: 'cmd_result', ok: true, networks: [{ ssid: 'Antonatos', rssi: -52 }] },
+      });
+      await app.scanEsp32Wifi();
+      expect(app.esp32ScannedNetworks().length).toBe(1);
+      expect(app.esp32CtrlOutput()).toContain('Antonatos (-52 dBm)');
+
+      app.esp32AtInput = 'AT+BAD';
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        node_id: espNode.node_id,
+        command: 'at',
+        result: { type: 'cmd_result', ok: false, response: 'ERROR' },
+      });
+      await app.runEsp32AtCommand();
+      expect(app.esp32CtrlOutput()).toContain('[Result: ERROR]');
     });
   });
 });
