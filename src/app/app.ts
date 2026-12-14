@@ -64,7 +64,7 @@ const GSM7_TRANSLIT_MAP: Record<string, string> = {
   '–': '-', '—': '-', '\u00a0': ' ',
 };
 
-function toGsm7Translit(text: string): string {
+export function toGsm7Translit(text: string): string {
   let out = '';
   for (const ch of text) {
     out += GSM7_TRANSLIT_MAP[ch] ?? ch;
@@ -72,7 +72,7 @@ function toGsm7Translit(text: string): string {
   return out;
 }
 
-function calcSmsParts(
+export function calcSmsParts(
   text: string,
   gsm7Translit: boolean
 ): {
