@@ -1598,5 +1598,86 @@ describe('App Component & SMS Telemetry Logic', () => {
       await app.confirmDisableMfa();
       expect(app.mfaEnabled()).toBe(false);
     });
+
+    it('preserves SIM PIN via has_sim_pin/clear_sim_pin, rotates Rescue AP key, and enforces min-8 web_pass', async () => {
+      await app.ngOnInit();
+      await app.loadEsp32Nodes();
+      const espNode = { ...app.esp32Nodes()[0], online: true };
+      app.activeEsp32NodeId.set(espNode.node_id);
+
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        node_id: espNode.node_id,
+        command: 'get_config',
+        result: {
+          type: 'cmd_result',
+          ok: true,
+          firmware_version: '2.8.0-sec-hardening',
+          board_rev: 13,
+          wifi_ssid: 'LabWiFi',
+          has_sim_pin: true,
+          has_web_pass: true,
+          ap_ssid: 'T-Call-Relay-tcall-node-01',
+          ap_pass: 'Ab3Cd4Ef5Gh6',
+          signed_ota_enforced: true,
+          arduino_ota_enabled: false,
+        },
+      });
+      await app.refreshEsp32RemoteConfig();
+      expect(app.esp32Cfg.has_sim_pin).toBe(true);
+      expect(app.esp32Cfg.sim_pin).toBe('');
+      expect(app.esp32Cfg.ap_pass).toBe('Ab3Cd4Ef5Gh6');
+      expect(app.esp32CtrlOutput()).toContain('WPA2: Ab3Cd4Ef5Gh6');
+      expect(app.esp32CtrlOutput()).toContain('Signed OTA: ENFORCED');
+
+      // Reject web_pass shorter than 8 chars before sending command
+      app.esp32Cfg.web_pass = 'short77';
+      const callsBefore = apiMock['sendEsp32NodeCommand'].mock.calls.length;
+      await app.saveEsp32RemoteConfig();
+      expect(apiMock['sendEsp32NodeCommand'].mock.calls.length).toBe(callsBefore);
+      expect(app.esp32CtrlOutput()).toContain('at least 8 characters');
+      app.esp32Cfg.web_pass = '';
+
+      // Saving with blank sim_pin must NOT include sim_pin in set_config payload
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        node_id: espNode.node_id,
+        command: 'set_config',
+        result: {
+          type: 'cmd_result',
+          ok: true,
+          has_sim_pin: true,
+          has_web_pass: true,
+          ap_pass: 'Ab3Cd4Ef5Gh6',
+        },
+      });
+      await app.saveEsp32RemoteConfig();
+      const preservePayload = apiMock['sendEsp32NodeCommand'].mock.calls.at(-1)?.[2];
+      expect(preservePayload).not.toHaveProperty('sim_pin');
+      expect(preservePayload).not.toHaveProperty('clear_sim_pin');
+
+      // Explicit clear_sim_pin + rotate_ap_pass updates state from device response
+      app.esp32Cfg.clear_sim_pin = true;
+      app.esp32Cfg.rotate_ap_pass = true;
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        node_id: espNode.node_id,
+        command: 'set_config',
+        result: {
+          type: 'cmd_result',
+          ok: true,
+          has_sim_pin: false,
+          has_web_pass: true,
+          ap_pass: 'Xy9Zw8Uv7Ts6',
+        },
+      });
+      await app.saveEsp32RemoteConfig();
+      const clearPayload = apiMock['sendEsp32NodeCommand'].mock.calls.at(-1)?.[2];
+      expect(clearPayload).toMatchObject({ clear_sim_pin: true, rotate_ap_pass: true });
+      expect(app.esp32Cfg.has_sim_pin).toBe(false);
+      expect(app.esp32Cfg.clear_sim_pin).toBe(false);
+      expect(app.esp32Cfg.rotate_ap_pass).toBe(false);
+      expect(app.esp32Cfg.ap_pass).toBe('Xy9Zw8Uv7Ts6');
+    });
   });
 });

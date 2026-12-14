@@ -3190,16 +3190,32 @@ function calcSmsParts(
                           <span class="field-label">Subnet mask</span>
                           <input class="input mono" [(ngModel)]="esp32Cfg.subnet" placeholder="255.255.255.0" />
                         </label>
-                        <div class="field">
-                          <span class="field-label">Board revision / SIM PIN</span>
-                          <div class="input-group">
-                            <select class="select grow" [(ngModel)]="esp32Cfg.board_rev">
-                              <option [ngValue]="13">v1.3 (IP5306)</option>
-                              <option [ngValue]="14">v1.4 (AXP192)</option>
-                            </select>
-                            <input class="input mono" style="max-width:96px" [(ngModel)]="esp32Cfg.sim_pin" placeholder="PIN" aria-label="SIM PIN" />
-                          </div>
-                        </div>
+                        <label class="field">
+                          <span class="field-label">Board revision</span>
+                          <select class="select" [(ngModel)]="esp32Cfg.board_rev">
+                            <option [ngValue]="13">v1.3 (IP5306)</option>
+                            <option [ngValue]="14">v1.4 (AXP192)</option>
+                          </select>
+                        </label>
+
+                        <label class="field">
+                          <span class="field-label">
+                            SIM PIN
+                            <span class="faint">({{ esp32Cfg.has_sim_pin ? 'Saved' : 'None' }})</span>
+                          </span>
+                          <input
+                            class="input mono"
+                            type="password"
+                            inputmode="numeric"
+                            [(ngModel)]="esp32Cfg.sim_pin"
+                            [placeholder]="esp32Cfg.has_sim_pin ? 'saved (blank = keep)' : '4-8 digits (optional)'"
+                            aria-label="SIM PIN"
+                          />
+                        </label>
+                        <label class="check" style="align-self:end;padding-bottom:6px">
+                          <input type="checkbox" [(ngModel)]="esp32Cfg.clear_sim_pin" [disabled]="!esp32Cfg.has_sim_pin" />
+                          <span>Clear saved SIM PIN</span>
+                        </label>
 
                         <label class="field">
                           <span class="field-label">NTP server 1</span>
@@ -3237,13 +3253,23 @@ function calcSmsParts(
                         <label class="field">
                           <span class="field-label">
                             LAN Web UI password
-                            <span class="faint">({{ esp32Cfg.has_web_pass ? 'Protected: admin' : 'Open' }})</span>
+                            <span class="faint">({{ esp32Cfg.has_web_pass ? 'Protected: admin' : 'Locked — set min 8 chars' }})</span>
                           </span>
-                          <input class="input" type="password" [(ngModel)]="esp32Cfg.web_pass" placeholder="user: admin (blank = keep)" />
+                          <input class="input" type="password" [(ngModel)]="esp32Cfg.web_pass" placeholder="user: admin, min 8 chars (blank = keep)" />
                         </label>
                         <label class="check" style="align-self:end;padding-bottom:6px">
                           <input type="checkbox" [(ngModel)]="esp32Cfg.clear_web_pass" [disabled]="!esp32Cfg.has_web_pass" />
                           <span>Clear LAN Web UI password</span>
+                        </label>
+
+                        <label class="check span-2">
+                          <input type="checkbox" [(ngModel)]="esp32Cfg.rotate_ap_pass" />
+                          <span>
+                            Rotate Rescue SoftAP WPA2 passphrase
+                            @if (esp32Cfg.ap_pass) {
+                              <span class="faint mono">(current: {{ esp32Cfg.ap_pass }})</span>
+                            }
+                          </span>
                         </label>
 
                         <label class="check span-2">
@@ -3851,9 +3877,13 @@ export class App implements OnInit, OnDestroy {
     web_pass: string;
     clear_web_pass: boolean;
     has_web_pass: boolean;
+    rotate_ap_pass: boolean;
+    ap_pass: string;
     tls_insecure: boolean;
     custom_ca: string;
     sim_pin: string;
+    clear_sim_pin: boolean;
+    has_sim_pin: boolean;
     board_rev: number;
   } = {
     wifi_ssid: '',
@@ -3873,9 +3903,13 @@ export class App implements OnInit, OnDestroy {
     web_pass: '',
     clear_web_pass: false,
     has_web_pass: false,
+    rotate_ap_pass: false,
+    ap_pass: '',
     tls_insecure: false,
     custom_ca: '',
     sim_pin: '',
+    clear_sim_pin: false,
+    has_sim_pin: false,
     board_rev: 13,
   };
 
@@ -6033,9 +6067,13 @@ export class App implements OnInit, OnDestroy {
       web_pass: '',
       clear_web_pass: false,
       has_web_pass: Boolean(raw?.['has_web_pass'] ?? raw?.['web_auth_enabled'] ?? false),
+      rotate_ap_pass: false,
+      ap_pass: String(raw?.['ap_pass'] ?? ''),
       tls_insecure: Boolean(raw?.['tls_insecure'] ?? node.tls_insecure ?? false),
       custom_ca: String(raw?.['custom_ca'] ?? ''),
-      sim_pin: String(raw?.['sim_pin'] ?? ''),
+      sim_pin: '',
+      clear_sim_pin: false,
+      has_sim_pin: Boolean(raw?.['has_sim_pin'] ?? Boolean(raw?.['sim_pin'])),
       board_rev: revNum,
     };
   }
@@ -6063,8 +6101,9 @@ export class App implements OnInit, OnDestroy {
           `Wi-Fi: ${data['wifi_ssid'] || updated.wifi_ssid} (${data['wifi_rssi'] ?? updated.wifi_rssi} dBm) | IP: ${data['local_ip'] || updated.local_ip} | GW: ${data['gateway_ip'] || updated.gateway_ip}\n` +
           `Active DNS: ${data['dns1'] || updated.dns1 || '—'}, ${data['dns2'] || updated.dns2 || '—'}\n` +
           `NTP: ${data['ntp_synced'] ? 'SYNCED' : 'UNSYNCED'} (${data['time_local'] || '—'}) [${data['ntp_server_1'] || '—'}, ${data['ntp_server_2'] || '—'}]\n` +
-          `SIM800: ${data['modem_ready'] ? 'UART READY' : 'NO RESPONSE'} | CPIN=${data['cpin'] || '—'} | Carrier=${data['net_name'] || '—'} (${data['signal'] ?? 0}% / ${data['signal_dbm'] ?? '—'} dBm)\n` +
-          `TLS Mode: ${data['tls_insecure'] ? 'INSECURE (skip verify)' : 'VERIFIED'} | Custom CA: ${data['has_custom_ca'] ? 'YES' : 'NO'} | LAN Web Auth: ${data['has_web_pass'] || data['web_auth_enabled'] ? 'ENABLED (admin)' : 'OPEN'}`
+          `SIM800: ${data['modem_ready'] ? 'UART READY' : 'NO RESPONSE'} | CPIN=${data['cpin'] || '—'} | SIM PIN: ${this.esp32Cfg.has_sim_pin ? 'SAVED' : 'NONE'} | Carrier=${data['net_name'] || '—'} (${data['signal'] ?? 0}% / ${data['signal_dbm'] ?? '—'} dBm)\n` +
+          `TLS Mode: ${data['tls_insecure'] ? 'INSECURE (skip verify)' : 'VERIFIED'} | Custom CA: ${data['has_custom_ca'] ? 'YES' : 'NO'} | LAN Web Auth: ${data['has_web_pass'] || data['web_auth_enabled'] ? 'ENABLED (admin)' : 'FIRST-RUN LOCK'}\n` +
+          `Rescue AP: ${data['ap_ssid'] || 'T-Call-Relay-' + node.node_id}${data['ap_pass'] ? ' (WPA2: ' + data['ap_pass'] + ')' : ''} | Signed OTA: ${data['signed_ota_enforced'] ? 'ENFORCED' : 'OPTIONAL'} | ArduinoOTA: ${data['arduino_ota_enabled'] ? 'ACTIVE' : 'DISABLED'}`
       );
     } catch (e: any) {
       this.esp32CtrlOutput.set(`Error loading live ESP32 config: ${e?.error?.detail || e?.message || 'Timeout'}`);
@@ -6099,6 +6138,11 @@ export class App implements OnInit, OnDestroy {
   async saveEsp32RemoteConfig(): Promise<void> {
     const node = this.activeEsp32Node();
     if (!node) return;
+    const trimmedWebPass = this.esp32Cfg.web_pass.trim();
+    if (!this.esp32Cfg.clear_web_pass && trimmedWebPass.length > 0 && trimmedWebPass.length < 8) {
+      this.esp32CtrlOutput.set('Save config error: LAN Web UI password must be at least 8 characters.');
+      return;
+    }
     this.esp32CtrlBusy.set(true);
     this.esp32CtrlOutput.set(`Saving configuration to NVS on ${node.node_id} and applying changes...`);
     try {
@@ -6117,9 +6161,13 @@ export class App implements OnInit, OnDestroy {
         node_id: this.esp32Cfg.node_id.trim() || node.node_id,
         tls_insecure: this.esp32Cfg.tls_insecure,
         custom_ca: this.esp32Cfg.custom_ca.trim(),
-        sim_pin: this.esp32Cfg.sim_pin.trim(),
         board_rev: Number(this.esp32Cfg.board_rev) === 14 ? 14 : 13,
       };
+      if (this.esp32Cfg.clear_sim_pin) {
+        payload['clear_sim_pin'] = true;
+      } else if (this.esp32Cfg.sim_pin.trim()) {
+        payload['sim_pin'] = this.esp32Cfg.sim_pin.trim();
+      }
       if (this.esp32Cfg.wifi_pass.trim()) {
         payload['wifi_pass'] = this.esp32Cfg.wifi_pass.trim();
       }
@@ -6128,21 +6176,36 @@ export class App implements OnInit, OnDestroy {
       }
       if (this.esp32Cfg.clear_web_pass) {
         payload['clear_web_pass'] = true;
-      } else if (this.esp32Cfg.web_pass.trim()) {
-        payload['web_pass'] = this.esp32Cfg.web_pass.trim();
+      } else if (trimmedWebPass) {
+        payload['web_pass'] = trimmedWebPass;
+      }
+      if (this.esp32Cfg.rotate_ap_pass) {
+        payload['rotate_ap_pass'] = true;
       }
       const res: any = await this.api.sendEsp32NodeCommand(node.node_id, 'set_config', payload, 30);
       const data = this.unwrapEsp32Result(res);
+      if (data['ok'] === false) {
+        this.esp32CtrlOutput.set(`Save config error: ${data['error'] || data['message'] || 'Rejected by device'}`);
+        return;
+      }
       this.esp32Cfg.wifi_pass = '';
       this.esp32Cfg.api_key = '';
       this.esp32Cfg.web_pass = '';
       this.esp32Cfg.clear_web_pass = false;
       this.esp32Cfg.has_web_pass = Boolean(data['has_web_pass'] ?? data['web_auth_enabled'] ?? this.esp32Cfg.has_web_pass);
+      this.esp32Cfg.sim_pin = '';
+      this.esp32Cfg.clear_sim_pin = false;
+      this.esp32Cfg.has_sim_pin = Boolean(data['has_sim_pin'] ?? this.esp32Cfg.has_sim_pin);
+      this.esp32Cfg.rotate_ap_pass = false;
+      if (typeof data['ap_pass'] === 'string' && data['ap_pass']) {
+        this.esp32Cfg.ap_pass = data['ap_pass'];
+      }
       await this.loadEsp32Nodes();
       this.esp32CtrlOutput.set(
         `OK  Configuration saved to ESP32 NVS on ${node.node_id}\n` +
           `Active IP: ${data['local_ip'] || '—'} | DNS1: ${data['dns1'] || '—'} | DNS2: ${data['dns2'] || '—'}\n` +
-          `NTP Synced: ${data['ntp_synced'] ? 'YES' : 'NO'} (${data['time_local'] || '—'})`
+          `NTP Synced: ${data['ntp_synced'] ? 'YES' : 'NO'} (${data['time_local'] || '—'})` +
+          (this.esp32Cfg.ap_pass ? `\nRescue AP WPA2 Passphrase: ${this.esp32Cfg.ap_pass}` : '')
       );
       this.showToast(`Saved & applied NVS settings on ${node.node_id}`);
     } catch (e: any) {
