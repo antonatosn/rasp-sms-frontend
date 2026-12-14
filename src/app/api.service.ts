@@ -7,6 +7,7 @@ export interface UserInfo {
   username: string;
   role: 'admin' | 'user';
   allowed_sims: string[];
+  totp_enabled?: boolean;
 }
 
 export interface ManagedUser {
@@ -14,8 +15,22 @@ export interface ManagedUser {
   username: string;
   role: 'admin' | 'user';
   is_active: boolean;
+  totp_enabled?: boolean;
   created_at: string;
   allowed_sims: string[];
+}
+
+export interface SecurityAuditItem {
+  id: number;
+  created_at: string;
+  event_type: string;
+  severity: 'info' | 'warn' | 'critical';
+  actor_user_id: number | null;
+  actor_username: string;
+  client_ip: string;
+  target: string;
+  detail: string;
+  meta: Record<string, unknown>;
 }
 
 export interface SimInfo {
@@ -399,16 +414,50 @@ export class ApiService {
     return firstValueFrom(this.http.get<UserInfo>('/api/auth/me'));
   }
 
-  login(username: string, password: string): Promise<UserInfo> {
-    return firstValueFrom(this.http.post<UserInfo>('/api/auth/login', { username, password }));
+  login(username: string, password: string, totp_code?: string): Promise<UserInfo & { mfa_required?: boolean }> {
+    const body: Record<string, string> = { username, password };
+    if (totp_code && totp_code.trim()) {
+      body['totp_code'] = totp_code.trim();
+    }
+    return firstValueFrom(this.http.post<UserInfo & { mfa_required?: boolean }>('/api/auth/login', body));
   }
 
   logout(): Promise<{ ok: boolean }> {
     return firstValueFrom(this.http.post<{ ok: boolean }>('/api/auth/logout', {}));
   }
 
-  changePassword(current_password: string, new_password: string): Promise<{ ok: boolean }> {
-    return firstValueFrom(this.http.post<{ ok: boolean }>('/api/auth/password', { current_password, new_password }));
+  changePassword(current_password: string, new_password: string): Promise<{ ok: boolean; revoked_sessions?: number }> {
+    return firstValueFrom(
+      this.http.post<{ ok: boolean; revoked_sessions?: number }>('/api/auth/password', {
+        current_password,
+        new_password,
+      })
+    );
+  }
+
+  getMfaStatus(): Promise<{ enabled: boolean; backup_codes_remaining: number }> {
+    return firstValueFrom(this.http.get<{ enabled: boolean; backup_codes_remaining: number }>('/api/auth/mfa/status'));
+  }
+
+  setupMfa(): Promise<{ secret: string; otpauth_uri: string; issuer: string; account: string }> {
+    return firstValueFrom(
+      this.http.post<{ secret: string; otpauth_uri: string; issuer: string; account: string }>('/api/auth/mfa/setup', {})
+    );
+  }
+
+  enableMfa(code: string): Promise<{ ok: boolean; enabled: boolean; backup_codes: string[]; revoked_sessions?: number }> {
+    return firstValueFrom(
+      this.http.post<{ ok: boolean; enabled: boolean; backup_codes: string[]; revoked_sessions?: number }>(
+        '/api/auth/mfa/enable',
+        { code }
+      )
+    );
+  }
+
+  disableMfa(current_password: string, code: string): Promise<{ ok: boolean; enabled: boolean }> {
+    return firstValueFrom(
+      this.http.post<{ ok: boolean; enabled: boolean }>('/api/auth/mfa/disable', { current_password, code })
+    );
   }
 
   listSims(): Promise<SimInfo[]> {
@@ -656,6 +705,18 @@ export class ApiService {
 
   deleteUser(id: number): Promise<{ ok: boolean }> {
     return firstValueFrom(this.http.delete<{ ok: boolean }>(`/api/users/${id}`));
+  }
+
+  resetUserMfa(id: number): Promise<{ ok: boolean; username: string }> {
+    return firstValueFrom(this.http.post<{ ok: boolean; username: string }>(`/api/users/${id}/reset-mfa`, {}));
+  }
+
+  listSecurityAudit(limit = 100): Promise<{ items: SecurityAuditItem[] }> {
+    return firstValueFrom(
+      this.http.get<{ items: SecurityAuditItem[] }>('/api/system/security-audit', {
+        params: { limit: String(limit) },
+      })
+    );
   }
 
   // System, Agents & Worker Management (Admin)

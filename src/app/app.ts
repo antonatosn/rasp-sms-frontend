@@ -12,6 +12,7 @@ import {
   Esp32DiscoverNumberResponse,
   Esp32NodeInfo,
   ManagedUser,
+  SecurityAuditItem,
   SimInfo,
   SimServiceAction,
   SmsTemplate,
@@ -213,7 +214,24 @@ function calcSmsParts(
                 autocomplete="current-password"
               />
             </div>
-            <button class="btn btn-primary btn-block" type="submit" [disabled]="busy()">Sign in</button>
+            @if (loginMfaRequired()) {
+              <div class="field">
+                <label for="login-totp">2FA Authenticator or backup code</label>
+                <input
+                  id="login-totp"
+                  class="input mono"
+                  name="totp_code"
+                  [(ngModel)]="loginTotpCode"
+                  placeholder="6-digit code or XXXX-XXXX"
+                  autocomplete="one-time-code"
+                  inputmode="text"
+                />
+                <span class="field-hint">Enter the 6-digit code from your authenticator app or a recovery backup code.</span>
+              </div>
+            }
+            <button class="btn btn-primary btn-block" type="submit" [disabled]="busy()">
+              {{ loginMfaRequired() ? 'Verify & sign in' : 'Sign in' }}
+            </button>
           </div>
         </form>
       </div>
@@ -3269,6 +3287,7 @@ function calcSmsParts(
                         <th class="col-shrink">ID</th>
                         <th class="col-shrink">Username</th>
                         <th class="col-shrink">Role</th>
+                        <th class="col-shrink">2FA</th>
                         <th>SIM access</th>
                         <th class="col-shrink"></th>
                       </tr>
@@ -3279,6 +3298,11 @@ function calcSmsParts(
                           <td class="mono subtle">{{ u.id }}</td>
                           <td class="mono nowrap">{{ u.username }}</td>
                           <td><span class="tag mono">{{ u.role }}</span></td>
+                          <td>
+                            <span class="tag mono" [class.tone-ok]="u.totp_enabled">
+                              {{ u.totp_enabled ? '2FA ON' : 'Off' }}
+                            </span>
+                          </td>
                           <td>
                             @if (u.role === 'admin') {
                               <span class="sm subtle">All SIMs</span>
@@ -3297,7 +3321,13 @@ function calcSmsParts(
                               </div>
                             }
                           </td>
-                          <td class="right">
+                          <td class="right nowrap">
+                            @if (u.totp_enabled && u.id !== user()!.id) {
+                              <button type="button" class="btn btn-sm mr-6" (click)="adminResetUserMfa(u)" title="Reset 2FA if user lost authenticator">
+                                <app-icon name="key" [size]="14" />
+                                Reset 2FA
+                              </button>
+                            }
                             @if (u.id !== user()!.id) {
                               <button type="button" class="btn btn-sm btn-danger" (click)="removeUser(u)">
                                 <app-icon name="trash" [size]="14" />
@@ -3308,7 +3338,7 @@ function calcSmsParts(
                         </tr>
                       } @empty {
                         <tr>
-                          <td colspan="5" class="empty">No users.</td>
+                          <td colspan="6" class="empty">No users.</td>
                         </tr>
                       }
                     </tbody>
@@ -3326,7 +3356,7 @@ function calcSmsParts(
                         </div>
                         <div class="field">
                           <label for="new-user-pass">Password</label>
-                          <input id="new-user-pass" class="input" type="password" [(ngModel)]="newUserPassword" placeholder="min 6 chars" />
+                          <input id="new-user-pass" class="input" type="password" [(ngModel)]="newUserPassword" placeholder="min 10 chars" />
                         </div>
                         <div class="field span-2">
                           <label for="new-user-role">Role</label>
@@ -3383,7 +3413,151 @@ function calcSmsParts(
                       </button>
                     </div>
                   </section>
+
+                  <!-- Two-Factor Authentication (TOTP) -->
+                  <section class="panel">
+                    <div class="panel-head">
+                      <span class="panel-title">Two-Factor Authentication (2FA)</span>
+                      <span class="tag mono" [class.tone-ok]="mfaEnabled()">
+                        {{ mfaEnabled() ? ('ENABLED · ' + mfaBackupRemaining() + ' backup codes') : 'DISABLED' }}
+                      </span>
+                    </div>
+                    <div class="panel-body stack gap-12">
+                      @if (!mfaEnabled() && !mfaSetupData()) {
+                        <p class="sm muted">
+                          Protect your account with an authenticator app (Google Authenticator, Bitwarden, 1Password, Authy).
+                        </p>
+                        <div>
+                          <button type="button" class="btn btn-sm btn-primary" [disabled]="mfaBusy()" (click)="startMfaSetup()">
+                            <app-icon name="key" [size]="14" />
+                            Set up 2FA
+                          </button>
+                        </div>
+                      }
+                      @if (mfaSetupData(); as setup) {
+                        <div class="banner">
+                          <app-icon name="info" />
+                          <span>Add this key in your authenticator app (Time-based / SHA1 / 6 digits / 30s), then enter the generated 6-digit code below.</span>
+                        </div>
+                        <div class="field">
+                          <label>Manual setup secret</label>
+                          <div class="row gap-6">
+                            <input class="input mono" [value]="setup.secret" readonly />
+                            <button type="button" class="btn btn-sm" (click)="copyText(setup.secret, '2FA secret')">Copy</button>
+                          </div>
+                        </div>
+                        <div class="field">
+                          <label>otpauth URI</label>
+                          <div class="row gap-6">
+                            <input class="input mono xs" [value]="setup.otpauth_uri" readonly />
+                            <button type="button" class="btn btn-sm" (click)="copyText(setup.otpauth_uri, 'otpauth URI')">Copy</button>
+                          </div>
+                        </div>
+                        <div class="field">
+                          <label for="mfa-verify-code">Confirm 6-digit code</label>
+                          <div class="row gap-6">
+                            <input
+                              id="mfa-verify-code"
+                              class="input mono"
+                              [(ngModel)]="mfaVerifyCode"
+                              placeholder="123456"
+                              maxlength="12"
+                            />
+                            <button type="button" class="btn btn-sm btn-primary" [disabled]="mfaBusy() || !mfaVerifyCode.trim()" (click)="confirmEnableMfa()">
+                              Verify &amp; enable
+                            </button>
+                            <button type="button" class="btn btn-sm" (click)="mfaSetupData.set(null)">Cancel</button>
+                          </div>
+                        </div>
+                      }
+                      @if (mfaNewBackupCodes().length > 0) {
+                        <div class="banner">
+                          <app-icon name="alert" />
+                          <span>Save these single-use recovery backup codes in your password manager now — they will not be shown again.</span>
+                        </div>
+                        <pre class="code">{{ mfaNewBackupCodes().join('\n') }}</pre>
+                        <div>
+                          <button type="button" class="btn btn-sm" (click)="copyText(mfaNewBackupCodes().join('\n'), 'Backup codes')">
+                            Copy backup codes
+                          </button>
+                        </div>
+                      }
+                      @if (mfaEnabled()) {
+                        <div class="form-grid cols-2">
+                          <div class="field">
+                            <label for="mfa-dis-pass">Current password</label>
+                            <input id="mfa-dis-pass" class="input" type="password" [(ngModel)]="mfaDisablePassword" />
+                          </div>
+                          <div class="field">
+                            <label for="mfa-dis-code">2FA or backup code</label>
+                            <input id="mfa-dis-code" class="input mono" [(ngModel)]="mfaDisableCode" placeholder="123456" />
+                          </div>
+                        </div>
+                        <div>
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-danger"
+                            [disabled]="mfaBusy() || !mfaDisablePassword || !mfaDisableCode.trim()"
+                            (click)="confirmDisableMfa()"
+                          >
+                            Disable 2FA
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  </section>
                 </div>
+
+                <!-- Security Audit Log (Admin) -->
+                <section class="panel">
+                  <div class="panel-head">
+                    <span class="panel-title">Security audit log</span>
+                    <span class="xs subtle mono">{{ securityAuditItems().length }} recent</span>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn btn-sm" (click)="loadSecurityAudit()">
+                      <app-icon name="refresh" [size]="14" />
+                      Refresh
+                    </button>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="table">
+                      <thead>
+                        <tr>
+                          <th class="col-shrink">Time</th>
+                          <th class="col-shrink">Severity</th>
+                          <th class="col-shrink">Event</th>
+                          <th class="col-shrink">Actor</th>
+                          <th class="col-shrink hide-sm">IP</th>
+                          <th>Detail</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (ev of securityAuditItems(); track ev.id) {
+                          <tr>
+                            <td class="mono xs nowrap subtle">{{ formatTime(ev.created_at) }}</td>
+                            <td>
+                              <span
+                                class="tag mono xs"
+                                [class.tone-warn]="ev.severity === 'warn'"
+                                [class.tone-err]="ev.severity === 'critical'"
+                              >
+                                {{ ev.severity | uppercase }}
+                              </span>
+                            </td>
+                            <td class="mono xs nowrap">{{ ev.event_type }}</td>
+                            <td class="mono xs nowrap">{{ ev.actor_username || '—' }}</td>
+                            <td class="mono xs nowrap subtle hide-sm">{{ ev.client_ip || '—' }}</td>
+                            <td class="xs">{{ ev.detail }}</td>
+                          </tr>
+                        } @empty {
+                          <tr>
+                            <td colspan="6" class="empty">No security audit events recorded yet.</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
               </div>
             </div>
           }
@@ -3788,6 +3962,17 @@ export class App implements OnInit, OnDestroy {
 
   loginUsername = '';
   loginPassword = '';
+  loginTotpCode = '';
+  readonly loginMfaRequired = signal<boolean>(false);
+  readonly mfaEnabled = signal<boolean>(false);
+  readonly mfaBackupRemaining = signal<number>(0);
+  readonly mfaBusy = signal<boolean>(false);
+  readonly mfaSetupData = signal<{ secret: string; otpauth_uri: string; issuer: string; account: string } | null>(null);
+  readonly mfaNewBackupCodes = signal<string[]>([]);
+  mfaVerifyCode = '';
+  mfaDisablePassword = '';
+  mfaDisableCode = '';
+  readonly securityAuditItems = signal<SecurityAuditItem[]>([]);
   threadSearch = '';
   newRecipient = '';
   readonly composeText = signal<string>('');
@@ -4654,10 +4839,21 @@ export class App implements OnInit, OnDestroy {
     this.busy.set(true);
     this.loginError.set('');
     try {
-      await this.api.login(this.loginUsername, this.loginPassword);
+      const loginRes = await this.api.login(
+        this.loginUsername,
+        this.loginPassword,
+        this.loginMfaRequired() ? this.loginTotpCode : undefined
+      );
+      if (loginRes?.mfa_required) {
+        this.loginMfaRequired.set(true);
+        return;
+      }
       const u = await this.api.me();
       this.user.set(u);
+      this.mfaEnabled.set(Boolean(u.totp_enabled));
       this.loginPassword = '';
+      this.loginTotpCode = '';
+      this.loginMfaRequired.set(false);
       await this.bootstrapAfterAuth();
     } catch (e: any) {
       this.loginError.set(e?.error?.detail || 'Invalid login credentials');
@@ -4829,6 +5025,8 @@ export class App implements OnInit, OnDestroy {
       }
     } else if (tab === 'users') {
       await this.loadUsers();
+      void this.loadMfaStatus();
+      void this.loadSecurityAudit();
     }
   }
 
@@ -6073,8 +6271,23 @@ export class App implements OnInit, OnDestroy {
     this.esp32CtrlBusy.set(true);
     this.esp32CtrlOutput.set(`Instructing ${node.node_id} to pull OTA firmware from ${url}...`);
     try {
-      const res: any = await this.api.sendEsp32NodeCommand(node.node_id, 'ota_update', { url }, 90);
-      this.esp32CtrlOutput.set(JSON.stringify(res, null, 2));
+      const payload: Record<string, unknown> = { url };
+      if (url.includes('/firmware/lilygo_tcall_relay.bin') && typeof fetch !== 'undefined') {
+        try {
+          const mResp = await fetch('/firmware/manifest.json', { cache: 'no-store' });
+          if (mResp.ok) {
+            const manifest: any = await mResp.json();
+            if (manifest?.app_sha256) {
+              payload['sha256'] = String(manifest.app_sha256);
+            }
+          }
+        } catch {
+          // proceed without manifest sha256 if unavailable
+        }
+      }
+      const res: any = await this.api.sendEsp32NodeCommand(node.node_id, 'ota_update', payload, 90);
+      const data = this.unwrapEsp32Result(res);
+      this.esp32CtrlOutput.set(JSON.stringify(data, null, 2));
       this.showToast(`OTA URL pull started on ${node.node_id}`);
     } catch (e: any) {
       this.esp32CtrlOutput.set(`OTA URL pull error: ${e?.error?.detail || e?.message || 'Failed'}`);
@@ -6571,8 +6784,8 @@ export class App implements OnInit, OnDestroy {
   }
 
   async createNewUser(): Promise<void> {
-    if (!this.newUserUsername.trim() || this.newUserPassword.length < 6) {
-      this.showToast('Username and a password of at least 6 chars are required');
+    if (!this.newUserUsername.trim() || this.newUserPassword.length < 10) {
+      this.showToast('Username and a password of at least 10 chars are required');
       return;
     }
     try {
@@ -6609,12 +6822,100 @@ export class App implements OnInit, OnDestroy {
 
   async updateOwnPassword(): Promise<void> {
     try {
-      await this.api.changePassword(this.curPass, this.newPass);
+      const res = await this.api.changePassword(this.curPass, this.newPass);
       this.curPass = '';
       this.newPass = '';
-      this.showToast('Password updated');
+      const revoked = res?.revoked_sessions ?? 0;
+      this.showToast(
+        revoked > 0 ? `Password updated (${revoked} other session(s) signed out)` : 'Password updated'
+      );
+      void this.loadSecurityAudit();
     } catch (e: any) {
       this.showToast(e?.error?.detail || 'Failed to update password');
+    }
+  }
+
+  async loadMfaStatus(): Promise<void> {
+    try {
+      const st = await this.api.getMfaStatus();
+      this.mfaEnabled.set(Boolean(st.enabled));
+      this.mfaBackupRemaining.set(Number(st.backup_codes_remaining || 0));
+    } catch {
+      // ignore
+    }
+  }
+
+  async startMfaSetup(): Promise<void> {
+    this.mfaBusy.set(true);
+    this.mfaNewBackupCodes.set([]);
+    try {
+      const res = await this.api.setupMfa();
+      this.mfaSetupData.set(res);
+      this.mfaVerifyCode = '';
+    } catch (e: any) {
+      this.showToast(e?.error?.detail || 'Failed to start 2FA setup');
+    } finally {
+      this.mfaBusy.set(false);
+    }
+  }
+
+  async confirmEnableMfa(): Promise<void> {
+    this.mfaBusy.set(true);
+    try {
+      const res = await this.api.enableMfa(this.mfaVerifyCode.trim());
+      this.mfaEnabled.set(true);
+      this.mfaSetupData.set(null);
+      this.mfaVerifyCode = '';
+      this.mfaNewBackupCodes.set(res.backup_codes || []);
+      this.mfaBackupRemaining.set((res.backup_codes || []).length);
+      this.showToast('2FA enabled! Save your recovery backup codes now.');
+      void this.loadUsers();
+      void this.loadSecurityAudit();
+    } catch (e: any) {
+      this.showToast(e?.error?.detail || 'Invalid 2FA verification code');
+    } finally {
+      this.mfaBusy.set(false);
+    }
+  }
+
+  async confirmDisableMfa(): Promise<void> {
+    this.mfaBusy.set(true);
+    try {
+      await this.api.disableMfa(this.mfaDisablePassword, this.mfaDisableCode.trim());
+      this.mfaEnabled.set(false);
+      this.mfaBackupRemaining.set(0);
+      this.mfaNewBackupCodes.set([]);
+      this.mfaDisablePassword = '';
+      this.mfaDisableCode = '';
+      this.showToast('2FA disabled');
+      void this.loadUsers();
+      void this.loadSecurityAudit();
+    } catch (e: any) {
+      this.showToast(e?.error?.detail || 'Failed to disable 2FA');
+    } finally {
+      this.mfaBusy.set(false);
+    }
+  }
+
+  async adminResetUserMfa(u: ManagedUser): Promise<void> {
+    if (!confirm(`Reset 2FA and sign out all sessions for '${u.username}'?`)) return;
+    try {
+      await this.api.resetUserMfa(u.id);
+      this.showToast(`2FA reset for ${u.username}`);
+      await this.loadUsers();
+      void this.loadSecurityAudit();
+    } catch (e: any) {
+      this.showToast(e?.error?.detail || 'Failed to reset 2FA');
+    }
+  }
+
+  async loadSecurityAudit(): Promise<void> {
+    if (this.user()?.role !== 'admin') return;
+    try {
+      const res = await this.api.listSecurityAudit(100);
+      this.securityAuditItems.set(res.items || []);
+    } catch {
+      // ignore
     }
   }
 

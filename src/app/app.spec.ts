@@ -184,6 +184,17 @@ describe('App Component & SMS Telemetry Logic', () => {
       createUser: vi.fn().mockResolvedValue({ id: 2, username: 'user1', role: 'user', is_active: true, created_at: '2026-10-18', allowed_sims: [] }),
       updateUser: vi.fn().mockResolvedValue({ ok: true }),
       deleteUser: vi.fn().mockResolvedValue({ ok: true }),
+      getMfaStatus: vi.fn().mockResolvedValue({ enabled: false, backup_codes_remaining: 0 }),
+      setupMfa: vi.fn().mockResolvedValue({
+        secret: 'JBSWY3DPEHPK3PXP',
+        otpauth_uri: 'otpauth://totp/RaspSMS:admin?secret=JBSWY3DPEHPK3PXP&issuer=RaspSMS',
+        issuer: 'RaspSMS',
+        account: 'admin',
+      }),
+      enableMfa: vi.fn().mockResolvedValue({ ok: true, enabled: true, backup_codes: ['ABCD-1234', 'EFGH-5678'] }),
+      disableMfa: vi.fn().mockResolvedValue({ ok: true, enabled: false }),
+      resetUserMfa: vi.fn().mockResolvedValue({ ok: true, username: 'vasia' }),
+      listSecurityAudit: vi.fn().mockResolvedValue({ items: [] }),
       getSystemOverview: vi.fn().mockResolvedValue({
         sims: [sampleSim],
         agents: [sampleAgentHost],
@@ -1561,6 +1572,31 @@ describe('App Component & SMS Telemetry Logic', () => {
       });
       await app.runEsp32AtCommand();
       expect(app.esp32CtrlOutput()).toContain('[Result: ERROR]');
+
+      // 2FA TOTP login challenge & setup/enable/disable flow
+      apiMock['login'].mockResolvedValueOnce({ mfa_required: true, username: 'admin' });
+      app.loginUsername = 'admin';
+      app.loginPassword = 'strongpassword123';
+      await app.doLogin();
+      expect(app.loginMfaRequired()).toBe(true);
+
+      app.loginTotpCode = '123456';
+      apiMock['login'].mockResolvedValueOnce({ id: 1, username: 'admin', role: 'admin', totp_enabled: true });
+      await app.doLogin();
+      expect(apiMock['login']).toHaveBeenLastCalledWith('admin', 'strongpassword123', '123456');
+      expect(app.loginMfaRequired()).toBe(false);
+
+      await app.startMfaSetup();
+      expect(app.mfaSetupData()?.secret).toBe('JBSWY3DPEHPK3PXP');
+      app.mfaVerifyCode = '654321';
+      await app.confirmEnableMfa();
+      expect(app.mfaEnabled()).toBe(true);
+      expect(app.mfaNewBackupCodes().length).toBe(2);
+
+      app.mfaDisablePassword = 'strongpassword123';
+      app.mfaDisableCode = '654321';
+      await app.confirmDisableMfa();
+      expect(app.mfaEnabled()).toBe(false);
     });
   });
 });
