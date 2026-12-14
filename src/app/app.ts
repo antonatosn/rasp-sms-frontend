@@ -3234,6 +3234,18 @@ function calcSmsParts(
                           <input class="input mono" type="password" [(ngModel)]="esp32Cfg.api_key" placeholder="blank = keep" />
                         </label>
 
+                        <label class="field">
+                          <span class="field-label">
+                            LAN Web UI password
+                            <span class="faint">({{ esp32Cfg.has_web_pass ? 'Protected: admin' : 'Open' }})</span>
+                          </span>
+                          <input class="input" type="password" [(ngModel)]="esp32Cfg.web_pass" placeholder="user: admin (blank = keep)" />
+                        </label>
+                        <label class="check" style="align-self:end;padding-bottom:6px">
+                          <input type="checkbox" [(ngModel)]="esp32Cfg.clear_web_pass" [disabled]="!esp32Cfg.has_web_pass" />
+                          <span>Clear LAN Web UI password</span>
+                        </label>
+
                         <label class="check span-2">
                           <input type="checkbox" [(ngModel)]="esp32Cfg.tls_insecure" />
                           <span>Skip TLS verification <code>tls_insecure</code> <span class="faint">(disable only when a custom CA is set)</span></span>
@@ -3836,6 +3848,9 @@ export class App implements OnInit, OnDestroy {
     http_base: string;
     node_id: string;
     api_key: string;
+    web_pass: string;
+    clear_web_pass: boolean;
+    has_web_pass: boolean;
     tls_insecure: boolean;
     custom_ca: string;
     sim_pin: string;
@@ -3855,6 +3870,9 @@ export class App implements OnInit, OnDestroy {
     http_base: typeof window !== 'undefined' ? window.location.origin : 'https://sms.example.com',
     node_id: '',
     api_key: '',
+    web_pass: '',
+    clear_web_pass: false,
+    has_web_pass: false,
     tls_insecure: false,
     custom_ca: '',
     sim_pin: '',
@@ -6012,6 +6030,9 @@ export class App implements OnInit, OnDestroy {
       http_base: String(raw?.['http_base'] ?? node.http_base ?? (typeof window !== 'undefined' ? window.location.origin : 'https://sms.example.com')),
       node_id: String(raw?.['node_id'] ?? node.node_id ?? ''),
       api_key: '',
+      web_pass: '',
+      clear_web_pass: false,
+      has_web_pass: Boolean(raw?.['has_web_pass'] ?? raw?.['web_auth_enabled'] ?? false),
       tls_insecure: Boolean(raw?.['tls_insecure'] ?? node.tls_insecure ?? false),
       custom_ca: String(raw?.['custom_ca'] ?? ''),
       sim_pin: String(raw?.['sim_pin'] ?? ''),
@@ -6043,7 +6064,7 @@ export class App implements OnInit, OnDestroy {
           `Active DNS: ${data['dns1'] || updated.dns1 || '—'}, ${data['dns2'] || updated.dns2 || '—'}\n` +
           `NTP: ${data['ntp_synced'] ? 'SYNCED' : 'UNSYNCED'} (${data['time_local'] || '—'}) [${data['ntp_server_1'] || '—'}, ${data['ntp_server_2'] || '—'}]\n` +
           `SIM800: ${data['modem_ready'] ? 'UART READY' : 'NO RESPONSE'} | CPIN=${data['cpin'] || '—'} | Carrier=${data['net_name'] || '—'} (${data['signal'] ?? 0}% / ${data['signal_dbm'] ?? '—'} dBm)\n` +
-          `TLS Mode: ${data['tls_insecure'] ? 'INSECURE (skip verify)' : 'VERIFIED'} | Custom CA: ${data['has_custom_ca'] ? 'YES' : 'NO'}`
+          `TLS Mode: ${data['tls_insecure'] ? 'INSECURE (skip verify)' : 'VERIFIED'} | Custom CA: ${data['has_custom_ca'] ? 'YES' : 'NO'} | LAN Web Auth: ${data['has_web_pass'] || data['web_auth_enabled'] ? 'ENABLED (admin)' : 'OPEN'}`
       );
     } catch (e: any) {
       this.esp32CtrlOutput.set(`Error loading live ESP32 config: ${e?.error?.detail || e?.message || 'Timeout'}`);
@@ -6105,10 +6126,18 @@ export class App implements OnInit, OnDestroy {
       if (this.esp32Cfg.api_key.trim()) {
         payload['api_key'] = this.esp32Cfg.api_key.trim();
       }
+      if (this.esp32Cfg.clear_web_pass) {
+        payload['clear_web_pass'] = true;
+      } else if (this.esp32Cfg.web_pass.trim()) {
+        payload['web_pass'] = this.esp32Cfg.web_pass.trim();
+      }
       const res: any = await this.api.sendEsp32NodeCommand(node.node_id, 'set_config', payload, 30);
       const data = this.unwrapEsp32Result(res);
       this.esp32Cfg.wifi_pass = '';
       this.esp32Cfg.api_key = '';
+      this.esp32Cfg.web_pass = '';
+      this.esp32Cfg.clear_web_pass = false;
+      this.esp32Cfg.has_web_pass = Boolean(data['has_web_pass'] ?? data['web_auth_enabled'] ?? this.esp32Cfg.has_web_pass);
       await this.loadEsp32Nodes();
       this.esp32CtrlOutput.set(
         `OK  Configuration saved to ESP32 NVS on ${node.node_id}\n` +

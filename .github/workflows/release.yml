@@ -83,12 +83,22 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
 
-      - name: Finalize SBOM and SHA256SUMS
+      - name: Generate CycloneDX Software Bill of Materials (SBOM)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: release-dist/sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Finalize SBOMs and SHA256SUMS
         env:
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
           set -euo pipefail
           mv release-dist/sbom.spdx.json "release-dist/rasp-sms-frontend_${TAG}.spdx.json"
+          mv release-dist/sbom.cdx.json "release-dist/rasp-sms-frontend_${TAG}.cdx.json"
           (cd release-dist && sha256sum rasp-sms-frontend* > SHA256SUMS.txt)
           cat release-dist/SHA256SUMS.txt
 
