@@ -88,7 +88,7 @@ sudo ./deploy/deploy-web.sh
 ## Security
 
 - Automated **CodeQL** (`javascript-typescript` + `actions`), **npm audit**, **Dependency Review**, **OpenSSF Scorecard**, **Dependabot**, and **Secret Scanning** run continuously.
-- See [SECURITY.md](SECURITY.md) for private vulnerability reporting and release attestation verification.
+- See [SECURITY.md](SECURITY.md) for private vulnerability reporting and release attestation verification, and [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and test requirements.
 
 ---
 
