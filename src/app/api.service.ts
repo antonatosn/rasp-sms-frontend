@@ -140,6 +140,8 @@ export interface Esp32NodeInfo {
   http_base?: string;
   tls_insecure?: boolean;
   has_custom_ca?: boolean;
+  custom_ca_len?: number;
+  has_ap_pass?: boolean;
   last_ws_error?: string;
   ntp_synced?: boolean;
   ntp_server_1?: string;
@@ -148,6 +150,11 @@ export interface Esp32NodeInfo {
   time_local?: string;
   time_utc?: string;
   boot_reason?: string;
+  stack_hwm_bytes?: number | null;
+  offline_reboots?: number;
+  sms_quarantined_count?: number;
+  sms_config_error?: string;
+  last_power_urc?: string;
   at_fail_streak?: number;
   hard_resets?: number;
   cell_resets?: number;

@@ -2872,7 +2872,12 @@ export function calcSmsParts(
                         <dd class="mono">{{ ctrlNode.firmware_version || '—' }}</dd>
 
                         <dt>Uptime / heap</dt>
-                        <dd class="mono">{{ ctrlNode.uptime_sec ?? 0 }}s · {{ ctrlNode.free_heap ?? 0 }} B free</dd>
+                        <dd class="mono">
+                          {{ ctrlNode.uptime_sec ?? 0 }}s · {{ ctrlNode.free_heap ?? 0 }} B free
+                          @if (ctrlNode.stack_hwm_bytes != null) {
+                            <span class="muted"> · stack HWM {{ ctrlNode.stack_hwm_bytes }} B</span>
+                          }
+                        </dd>
 
                         <dt>Modem</dt>
                         <dd>
@@ -2892,7 +2897,17 @@ export function calcSmsParts(
                         </dd>
 
                         <dt>SIM storage</dt>
-                        <dd class="mono">{{ ctrlNode.sim_used ?? 0 }} / {{ ctrlNode.sim_size ?? 0 }}</dd>
+                        <dd>
+                          <div class="row wrap gap-6">
+                            <span class="mono">{{ ctrlNode.sim_used ?? 0 }} / {{ ctrlNode.sim_size ?? 0 }}</span>
+                            @if ((ctrlNode.sms_quarantined_count ?? 0) > 0) {
+                              <span class="status tone-warn"><span class="dot"></span>{{ ctrlNode.sms_quarantined_count }} quarantined</span>
+                            }
+                            @if (ctrlNode.sms_config_error) {
+                              <span class="status tone-err"><span class="dot"></span>SMS {{ ctrlNode.sms_config_error }}</span>
+                            }
+                          </div>
+                        </dd>
 
                         <dt>IMSI</dt>
                         <dd class="mono">{{ ctrlNode.imsi || '—' }}</dd>
@@ -2937,7 +2952,14 @@ export function calcSmsParts(
                         </dd>
 
                         <dt>Boot / watchdog</dt>
-                        <dd class="mono">{{ ctrlNode.boot_reason || '—' }} · hard_resets {{ ctrlNode.hard_resets ?? 0 }} · cell_resets {{ ctrlNode.cell_resets ?? 0 }}</dd>
+                        <dd>
+                          <div class="row wrap gap-6">
+                            <span class="mono">{{ ctrlNode.boot_reason || '—' }} · hard_resets {{ ctrlNode.hard_resets ?? 0 }} · cell_resets {{ ctrlNode.cell_resets ?? 0 }} · offline_reboots {{ ctrlNode.offline_reboots ?? 0 }}</span>
+                            @if (ctrlNode.last_power_urc) {
+                              <span class="status tone-warn"><span class="dot"></span>{{ ctrlNode.last_power_urc }}</span>
+                            }
+                          </div>
+                        </dd>
                       </dl>
                     </div>
 
