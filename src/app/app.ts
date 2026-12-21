@@ -2022,6 +2022,11 @@ export function calcSmsParts(
                                     @if (node.locating) {
                                       <span class="tag tone-warn mt-4">Blinking LED</span>
                                     }
+                                    @if (node.modem_cooldown) {
+                                      <span class="tag tone-warn mt-4">
+                                        Cool-down{{ node.modem_cooldown_remaining_sec ? ' ' + formatCooldownRemaining(node.modem_cooldown_remaining_sec) : '' }}
+                                      </span>
+                                    }
                                   </td>
                                   <td class="sm">
                                     <div class="row gap-4 nowrap">
@@ -2087,6 +2092,17 @@ export function calcSmsParts(
                                         aria-label="Locate ESP32 board by blinking LED"
                                       >
                                         <app-icon name="sun" [size]="14" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        class="btn btn-ghost btn-icon btn-sm"
+                                        [class.is-active]="node.modem_cooldown"
+                                        [disabled]="systemBusy() || !node.online"
+                                        (click)="toggleEsp32ModemCooldown(node)"
+                                        [title]="node.modem_cooldown ? 'Resume SIM800 immediately from cool-down' : 'Pause SIM800 for 5 minutes (full RF/SIM cool-down) then auto-resume'"
+                                        aria-label="Pause or resume SIM800 modem cool-down"
+                                      >
+                                        <app-icon name="clock" [size]="14" />
                                       </button>
                                       <button
                                         type="button"
@@ -3046,6 +3062,17 @@ export function calcSmsParts(
                         <button type="button" class="btn btn-sm" [disabled]="esp32CtrlBusy() || !ctrlNode.online" (click)="runEsp32Diag('pulse_pwkey')">
                           <app-icon name="zap" [size]="14" />
                           Pulse PWKEY
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-sm"
+                          [class.btn-primary]="ctrlNode.modem_cooldown"
+                          [disabled]="esp32CtrlBusy() || !ctrlNode.online"
+                          (click)="toggleEsp32ModemCooldown(ctrlNode)"
+                          [title]="ctrlNode.modem_cooldown ? 'SIM800 is powered off in cool-down; click to wake immediately' : 'Power off SIM800 for 5 minutes (full RF/SIM cool-down) then auto-resume'"
+                        >
+                          <app-icon name="clock" [size]="14" />
+                          {{ ctrlNode.modem_cooldown ? ('Resume SIM800' + (ctrlNode.modem_cooldown_remaining_sec ? ' (' + formatCooldownRemaining(ctrlNode.modem_cooldown_remaining_sec) + ')' : '')) : 'Pause SIM800 (5m)' }}
                         </button>
                         <button type="button" class="btn btn-sm" [disabled]="esp32CtrlBusy() || !ctrlNode.online" (click)="runEsp32Diag('hard_reset')">
                           <app-icon name="power" [size]="14" />
@@ -6304,6 +6331,45 @@ export class App implements OnInit, OnDestroy {
       await this.loadEsp32Nodes();
     } catch (e: any) {
       this.showToast(`Locate failed for ${node.node_id}: ${e?.error?.detail || e?.message || 'Error'}`);
+    } finally {
+      this.esp32CtrlBusy.set(false);
+    }
+  }
+
+  formatCooldownRemaining(sec?: number): string {
+    const s = Math.max(0, Math.floor(Number(sec || 0)));
+    if (s <= 0) return '';
+    const mins = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${mins}m ${String(rem).padStart(2, '0')}s`;
+  }
+
+  async toggleEsp32ModemCooldown(node: Esp32NodeInfo, durationSec?: number): Promise<void> {
+    if (!node.online) return;
+    const resuming = durationSec === 0 || (durationSec === undefined && Boolean(node.modem_cooldown));
+    const dur = resuming ? 0 : (durationSec ?? 300);
+    this.esp32CtrlBusy.set(true);
+    try {
+      const res: any = await this.api.sendEsp32NodeCommand(
+        node.node_id,
+        resuming ? 'modem_resume' : 'modem_cooldown',
+        resuming ? {} : { duration_sec: dur },
+        resuming ? 40 : 25
+      );
+      const data = this.unwrapEsp32Result(res);
+      const msg =
+        data['report'] ||
+        (resuming
+          ? `Resuming SIM800 on ${node.node_id}`
+          : `Paused SIM800 on ${node.node_id} for ${this.formatCooldownRemaining(dur) || dur + 's'}`);
+      if (this.activeEsp32NodeId() === node.node_id) {
+        this.esp32CtrlOutput.set(String(msg));
+      }
+      this.showToast(String(msg));
+      await Promise.all([this.loadEsp32Nodes(), this.loadSims()]);
+    } catch (e: any) {
+      const verb = resuming ? 'Resume' : 'Pause';
+      this.showToast(`${verb} SIM800 failed for ${node.node_id}: ${e?.error?.detail || e?.message || 'Error'}`);
     } finally {
       this.esp32CtrlBusy.set(false);
     }

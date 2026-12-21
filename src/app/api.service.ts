@@ -161,6 +161,8 @@ export interface Esp32NodeInfo {
   last_wdt_event?: string;
   locating?: boolean;
   locate_remaining_sec?: number;
+  modem_cooldown?: boolean;
+  modem_cooldown_remaining_sec?: number;
   last_seen_at: string | null;
   created_at: string | null;
 }
