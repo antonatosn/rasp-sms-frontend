@@ -1678,6 +1678,56 @@ describe('App Component & SMS Telemetry Logic', () => {
       expect(app.esp32Cfg.clear_sim_pin).toBe(false);
       expect(app.esp32Cfg.rotate_ap_pass).toBe(false);
       expect(app.esp32Cfg.ap_pass).toBe('Xy9Zw8Uv7Ts6');
+
+      // SIM800 5-minute cool-down pause and early resume
+      expect(app.formatCooldownRemaining(0)).toBe('');
+      expect(app.formatCooldownRemaining(285)).toBe('4m 45s');
+      expect(app.formatCooldownRemaining(300)).toBe('5m 00s');
+
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        node_id: espNode.node_id,
+        command: 'modem_cooldown',
+        result: {
+          ok: true,
+          modem_cooldown: true,
+          modem_cooldown_remaining_sec: 300,
+          report: 'SIM800 powered off for 300s cool-down.',
+        },
+      });
+      await app.toggleEsp32ModemCooldown({ ...espNode, online: true, modem_cooldown: false });
+      expect(apiMock['sendEsp32NodeCommand']).toHaveBeenCalledWith(
+        espNode.node_id,
+        'modem_cooldown',
+        { duration_sec: 300 },
+        25
+      );
+      expect(app.esp32CtrlOutput()).toContain('300s cool-down');
+
+      apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({
+        ok: true,
+        node_id: espNode.node_id,
+        command: 'modem_resume',
+        result: {
+          ok: true,
+          modem_cooldown: false,
+          modem_cooldown_remaining_sec: 0,
+          report: 'SIM800 resumed (Remote Server). Modem Ready: YES',
+        },
+      });
+      await app.toggleEsp32ModemCooldown({
+        ...espNode,
+        online: true,
+        modem_cooldown: true,
+        modem_cooldown_remaining_sec: 210,
+      });
+      expect(apiMock['sendEsp32NodeCommand']).toHaveBeenCalledWith(
+        espNode.node_id,
+        'modem_resume',
+        {},
+        40
+      );
+      expect(app.esp32CtrlOutput()).toContain('SIM800 resumed');
     });
   });
 });
