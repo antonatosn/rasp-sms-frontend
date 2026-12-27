@@ -193,7 +193,7 @@ describe('App Component & SMS Telemetry Logic', () => {
       }),
       enableMfa: vi.fn().mockResolvedValue({ ok: true, enabled: true, backup_codes: ['ABCD-1234', 'EFGH-5678'] }),
       disableMfa: vi.fn().mockResolvedValue({ ok: true, enabled: false }),
-      resetUserMfa: vi.fn().mockResolvedValue({ ok: true, username: 'vasia' }),
+      resetUserMfa: vi.fn().mockResolvedValue({ ok: true, username: 'testuser' }),
       listSecurityAudit: vi.fn().mockResolvedValue({ items: [] }),
       getSystemOverview: vi.fn().mockResolvedValue({
         sims: [sampleSim],
@@ -1557,11 +1557,11 @@ describe('App Component & SMS Telemetry Logic', () => {
         ok: true,
         node_id: espNode.node_id,
         command: 'wifi_scan',
-        result: { type: 'cmd_result', ok: true, networks: [{ ssid: 'Antonatos', rssi: -52 }] },
+        result: { type: 'cmd_result', ok: true, networks: [{ ssid: 'LabWiFi', rssi: -52 }] },
       });
       await app.scanEsp32Wifi();
       expect(app.esp32ScannedNetworks().length).toBe(1);
-      expect(app.esp32CtrlOutput()).toContain('Antonatos (-52 dBm)');
+      expect(app.esp32CtrlOutput()).toContain('LabWiFi (-52 dBm)');
 
       app.esp32AtInput = 'AT+BAD';
       apiMock['sendEsp32NodeCommand'].mockResolvedValueOnce({

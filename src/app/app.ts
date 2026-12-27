@@ -3232,7 +3232,7 @@ export function calcSmsParts(
                         </label>
                         <label class="field">
                           <span class="field-label">Static gateway</span>
-                          <input class="input mono" [(ngModel)]="esp32Cfg.gateway" placeholder="172.16.50.1" />
+                          <input class="input mono" [(ngModel)]="esp32Cfg.gateway" placeholder="blank = DHCP" />
                         </label>
 
                         <label class="field">
@@ -3439,7 +3439,7 @@ export function calcSmsParts(
                       <div class="form-grid cols-2">
                         <div class="field">
                           <label for="new-user-name">Username</label>
-                          <input id="new-user-name" class="input mono" [(ngModel)]="newUserUsername" placeholder="e.g. vasia" />
+                          <input id="new-user-name" class="input mono" [(ngModel)]="newUserUsername" placeholder="e.g. alice" />
                         </div>
                         <div class="field">
                           <label for="new-user-pass">Password</label>
