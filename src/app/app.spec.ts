@@ -1003,6 +1003,40 @@ describe('App Component & SMS Telemetry Logic', () => {
     expect(app.pushSubscribed()).toBe(false);
   });
 
+  it('reconnects after an error answer and shows the login page when the login has ended', async () => {
+    await app.ngOnInit();
+    vi.useFakeTimers();
+    try {
+      const all = MockEventSource.instances as any[];
+      const fail = async (readyState: number) => {
+        Object.assign(all[all.length - 1], { readyState }).onerror();
+        await vi.advanceTimersByTimeAsync(5000);
+      };
+      const count = all.length;
+
+      // Broken connection: the browser reconnects by itself
+      await fail(0);
+      expect(all.length).toBe(count);
+
+      // 502 while the backend restarts: connect again and load what was missed
+      await fail(2);
+      expect(all.length).toBe(count + 1);
+      apiMock['listThreads'].mockClear();
+      all[count].onopen();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(apiMock['listThreads']).toHaveBeenCalledTimes(1);
+
+      // 401: the login has ended
+      apiMock['me'].mockRejectedValueOnce({ status: 401 });
+      await fail(2);
+      expect(all.length).toBe(count + 1);
+      expect(app.user()).toBeNull();
+      expect(app.loginError()).toContain('Your login has ended');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('handles LILYGO T-Call ESP32 nodes, USSD dialer, raw AT commands, hard reset, and ESP32 SSE events', async () => {
     await app.ngOnInit();
     app.selectedSimId.set('1000000001');

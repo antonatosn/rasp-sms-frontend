@@ -5031,10 +5031,19 @@ export class App implements OnInit, OnDestroy {
     }, 6000);
   }
 
-  private connectSse(): void {
+  private connectSse(missed = false): void {
     this.closeSse();
-    this.es = new EventSource('/api/events');
-    this.es.onmessage = async (ev) => {
+    const es = new EventSource('/api/events');
+    this.es = es;
+    es.onopen = () => {
+      if (missed) void this.loadMissed();
+      missed = true;
+    };
+    es.onerror = () => {
+      // The browser reconnects by itself after a broken connection, but not after an answer like 401 or 502
+      if (es.readyState === 2) void this.reconnectSse();
+    };
+    es.onmessage = async (ev) => {
       try {
         const data = JSON.parse(ev.data);
         if (data.type === 'modem_log') {
@@ -5103,6 +5112,34 @@ export class App implements OnInit, OnDestroy {
     if (this.es) {
       this.es.close();
       this.es = null;
+    }
+  }
+
+  private async reconnectSse(): Promise<void> {
+    this.closeSse();
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    if (!this.user() || this.es) return;
+    try {
+      await this.api.me();
+    } catch (e: any) {
+      if (e?.status === 401) {
+        if (this.simTelemetryTimer) clearInterval(this.simTelemetryTimer);
+        this.simTelemetryTimer = null;
+        this.user.set(null);
+        this.loginError.set('Your login has ended. Please sign in again.');
+        return;
+      }
+    }
+    this.connectSse(true);
+  }
+
+  private async loadMissed(): Promise<void> {
+    try {
+      await this.loadSims();
+      await this.loadThreads();
+      if (this.selectedPeer()) await this.loadTimeline();
+    } catch {
+      // the next event or click loads again
     }
   }
 
