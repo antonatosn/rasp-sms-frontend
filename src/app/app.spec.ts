@@ -981,6 +981,26 @@ describe('App Component & SMS Telemetry Logic', () => {
     apiMock['sendTestPush'].mockResolvedValueOnce({ ok: false, sent: 0, detail: 'No subs' });
     await app.sendTestPushNotification();
     expect(app.toastMessage()).toContain('No subs');
+
+    // Push belongs to the login: registered again after a login or a password change, removed at logout
+    fakePushManager.getSubscription.mockResolvedValue(null);
+    apiMock['subscribePush'].mockClear();
+    await app.refreshPushStatus();
+    expect(apiMock['subscribePush']).not.toHaveBeenCalled();
+    expect(app.pushSubscribed()).toBe(false);
+
+    fakePushManager.getSubscription.mockResolvedValue(fakeSub);
+    await app.refreshPushStatus();
+    expect(apiMock['subscribePush']).toHaveBeenCalledTimes(1);
+    expect(app.pushSubscribed()).toBe(true);
+
+    await app.updateOwnPassword();
+    await vi.waitFor(() => expect(apiMock['subscribePush']).toHaveBeenCalledTimes(2));
+
+    apiMock['unsubscribePush'].mockClear();
+    await app.doLogout();
+    expect(apiMock['unsubscribePush']).toHaveBeenCalledWith(fakeSub.endpoint);
+    expect(app.pushSubscribed()).toBe(false);
   });
 
   it('handles LILYGO T-Call ESP32 nodes, USSD dialer, raw AT commands, hard reset, and ESP32 SSE events', async () => {

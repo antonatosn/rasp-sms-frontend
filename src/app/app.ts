@@ -4492,14 +4492,37 @@ export class App implements OnInit, OnDestroy {
   }
 
   async refreshPushStatus(): Promise<void> {
+    if (!this.pushSupported()) return;
     try {
-      const res = await this.api.getPushStatus?.();
-      if (res) {
-        this.pushSubscribed.set(!!res.subscribed);
-      }
+      const reg = await navigator.serviceWorker.ready;
+      const existing = await reg.pushManager.getSubscription();
+      if (existing) await this.registerPush(existing);
+      this.pushSubscribed.set(!!existing);
     } catch {
-      // ignore
+      this.pushSubscribed.set(false);
     }
+  }
+
+  private async unregisterPush(): Promise<void> {
+    if (!this.pushSubscribed()) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const existing = await reg.pushManager.getSubscription();
+      if (existing) await this.api.unsubscribePush(existing.endpoint);
+    } catch {
+      // the logout must work without push too
+    }
+    this.pushSubscribed.set(false);
+  }
+
+  private async registerPush(sub: PushSubscription): Promise<void> {
+    const keys = sub.toJSON().keys;
+    await this.api.subscribePush({
+      endpoint: sub.endpoint,
+      p256dh: keys?.['p256dh'] || '',
+      auth: keys?.['auth'] || '',
+      user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+    });
   }
 
   async togglePushSubscription(): Promise<void> {
@@ -4535,15 +4558,7 @@ export class App implements OnInit, OnDestroy {
           userVisibleOnly: true,
           applicationServerKey: appServerKey as BufferSource,
         }));
-      const subJson = sub.toJSON();
-      const p256dh = subJson.keys?.['p256dh'] || '';
-      const auth = subJson.keys?.['auth'] || '';
-      await this.api.subscribePush({
-        endpoint: sub.endpoint,
-        p256dh,
-        auth,
-        user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
-      });
+      await this.registerPush(sub);
       this.pushSubscribed.set(true);
       this.showToast('Push notifications enabled!');
     } catch (e: any) {
@@ -4965,6 +4980,7 @@ export class App implements OnInit, OnDestroy {
 
   async doLogout(): Promise<void> {
     this.menuOpen.set(false);
+    await this.unregisterPush();
     await this.api.logout();
     this.closeSse();
     if (this.simTelemetryTimer) {
@@ -7009,6 +7025,7 @@ export class App implements OnInit, OnDestroy {
       this.showToast(
         revoked > 0 ? `Password updated (${revoked} other session(s) signed out)` : 'Password updated'
       );
+      void this.refreshPushStatus();
       void this.loadSecurityAudit();
     } catch (e: any) {
       this.showToast(e?.error?.detail || 'Failed to update password');
@@ -7051,6 +7068,7 @@ export class App implements OnInit, OnDestroy {
       this.showToast('2FA enabled! Save your recovery backup codes now.');
       void this.loadUsers();
       void this.loadSecurityAudit();
+      void this.refreshPushStatus();
     } catch (e: any) {
       this.showToast(e?.error?.detail || 'Invalid 2FA verification code');
     } finally {
