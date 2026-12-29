@@ -25,7 +25,8 @@ npm ci --no-audit --no-fund
 npm run build
 
 mkdir -p "${WEB_DIR}"
-rm -rf "${WEB_DIR:?}/"*
+# firmware/ and flasher/ belong to the ESP32 boards and are not part of this build
+find "${WEB_DIR:?}" -mindepth 1 -maxdepth 1 ! -name firmware ! -name flasher ! -name '.*' -exec rm -rf {} +
 cp -r "${REPO_ROOT}/dist/frontend/browser/"* "${WEB_DIR}/"
 
 if id -u www-data >/dev/null 2>&1; then
@@ -36,7 +37,7 @@ chmod -R a+rX "${WEB_DIR}"
 if [[ -d "$(dirname "${APP_STATIC_DIR}")" ]]; then
   mkdir -p "${APP_STATIC_DIR}"
   rm -rf "${APP_STATIC_DIR:?}/"*
-  cp -r "${WEB_DIR}/"* "${APP_STATIC_DIR}/"
+  cp -r "${REPO_ROOT}/dist/frontend/browser/"* "${APP_STATIC_DIR}/"
 fi
 
 echo "[OK] Frontend deployed to ${WEB_DIR}"
