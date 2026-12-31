@@ -4,8 +4,8 @@ import * as fc from 'fast-check';
 import { calcSmsParts, toGsm7Translit } from './app';
 
 describe('SMS encoding & segmentation property-based fuzz tests (fast-check)', () => {
-  it('maintains valid GSM-7 / UCS-2 segmentation invariants for arbitrary Unicode strings', () => {
-    fc.assert(
+  it('maintains valid GSM-7 / UCS-2 segmentation invariants for arbitrary Unicode strings', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 600 }), fc.boolean(), (input, translit) => {
         const res = calcSmsParts(input, translit);
         expect(['GSM-7', 'UCS-2']).toContain(res.encoding);
@@ -29,13 +29,13 @@ describe('SMS encoding & segmentation property-based fuzz tests (fast-check)', (
     );
   });
 
-  it('keeps pure printable ASCII strictly inside GSM-7 without transliteration', () => {
+  it('keeps pure printable ASCII strictly inside GSM-7 without transliteration', async () => {
     const asciiArb = fc.string({
       unit: fc.constantFrom(...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,!?-:/+@#()'.split('')),
       minLength: 1,
       maxLength: 400,
     });
-    fc.assert(
+    await fc.assert(
       fc.property(asciiArb, (msg) => {
         const res = calcSmsParts(msg, false);
         expect(res.encoding).toBe('GSM-7');
@@ -47,8 +47,8 @@ describe('SMS encoding & segmentation property-based fuzz tests (fast-check)', (
     );
   });
 
-  it('transliterates Greek text idempotently without throwing on arbitrary Unicode', () => {
-    fc.assert(
+  it('transliterates Greek text idempotently without throwing on arbitrary Unicode', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 300 }), (raw) => {
         const once = toGsm7Translit(raw);
         const twice = toGsm7Translit(once);
